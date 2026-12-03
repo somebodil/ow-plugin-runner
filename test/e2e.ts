@@ -295,23 +295,23 @@ describe("a run in a real Obsidian", { concurrency: false }, () => {
     assert.deepEqual(await readdir(join(vault, ".obsidian", "plugins")), ["runner-probe"]);
   });
 
-  // With the plugin that builds a site, when a built copy of it is at hand: VAULT_TO_SITE=<folder with main.js and manifest.json>
-  it("builds a site of the marked notes with the settings it is given, and of the whole vault with none", { skip: process.env.VAULT_TO_SITE === undefined }, async () => {
+  // With the plugin that builds a site, when a built copy of it is at hand: VAULT_TO_SITE=<folder with main.js and manifest.json>.
+  // It knows nothing of the runner: it is given its settings as its data.json, says in a notice what came of the build, and throws when it fails.
+  it("builds a site of the marked notes with the settings it is given, of the whole vault with none, and fails on a setting with a mistake", { skip: process.env.VAULT_TO_SITE === undefined }, async () => {
     const vault = await newVault("site");
     await writeFile(join(vault, "Home.md"), "---\npublish: true\n---\n# Home\n\n[[Other]]\n\n```mermaid\nflowchart LR\n  A --> B\n```\n");
     await writeFile(join(vault, "Other.md"), "# Other\n\nZZNOTMARKED\n");
-    const site: Partial<Options> = { plugins: [process.env.VAULT_TO_SITE ?? ""], commands: ["vault-to-site:build"] };
-    const result = await go(vault, { ...site, args: { settings: { ticks: { on: [""] }, only: "publish: true", format: "folder", folder: "_site" } } });
+    const site: Partial<Options> = { plugins: [process.env.VAULT_TO_SITE ?? ""], commands: ["vault-to-site:build-saved"] };
+    const marked = join(work, "site-marked.json");
+    await writeFile(marked, JSON.stringify({ ticks: { on: [""] }, only: "publish: true", format: "folder", folder: "_site" }));
+    const result = await go(vault, { ...site, settings: { "vault-to-site": marked } });
     assert.equal(result.ok, true, JSON.stringify(result.commands));
-    const built = result.commands[0]?.result as { notes: string[]; keptOut: { notMarked: number }; unfinished: string[] };
-    assert.deepEqual(built.notes, ["Home.md"]);
-    assert.equal(built.keptOut.notMarked, 2);
-    assert.deepEqual(built.unfinished, []);
     assert.ok(existsSync(join(vault, "_site", "index.html")));
     const pages = await readdir(join(vault, "_site", "data", "n"));
-    assert.equal(pages.length, 1);
+    assert.equal(pages.length, 1, "only the marked note");
     const page = await readFile(join(vault, "_site", "data", "n", pages[0] ?? ""), "utf8");
-    assert.match(page, /class=\\"mermaid[^"]*\\"><svg/, "the diagram is drawn");
+    // The page holds the note as JSON, where "<" may be written as \u003c
+    assert.match(page, /(?:<|\\u003c)svg\b/, "the diagram is drawn");
     assert.doesNotMatch(page, /ZZNOTMARKED/);
     assert.deepEqual((await readdir(vault)).sort(), ["Home.md", "Other.md", "Sub", "_site"]);
 
@@ -319,10 +319,14 @@ describe("a run in a real Obsidian", { concurrency: false }, () => {
     const bare = await newVault("site-bare");
     const whole = await go(bare, site);
     assert.equal(whole.ok, true, JSON.stringify(whole.commands));
-    const all = whole.commands[0]?.result as { place: string; notes: string[] };
-    assert.equal(all.place, "vault-to-site.zip");
-    assert.ok(all.notes.includes("Home.md"), all.notes.join(", "));
     assert.ok(existsSync(join(bare, "vault-to-site.zip")));
+
+    // A setting with a mistake in it is not passed over: the command throws, and the run fails with what it said
+    const wrong = join(work, "site-wrong.json");
+    await writeFile(wrong, JSON.stringify({ ticks: { on: [""] }, exlude: "Private/" }));
+    const failed = await go(await newVault("site-wrong"), { ...site, settings: { "vault-to-site": wrong } });
+    assert.equal(failed.ok, false);
+    assert.match(failed.commands[0]?.error ?? "", /"exlude" is not a setting/);
   });
 
   it("refuses what cannot work before it starts Obsidian", async () => {
