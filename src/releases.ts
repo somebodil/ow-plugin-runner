@@ -4,7 +4,7 @@
  * Obsidian is part of this package: what is run is fetched from there.
  */
 
-export const RELEASES = "https://github.com/obsidianmd/obsidian-releases/releases";
+const RELEASES = "https://github.com/obsidianmd/obsidian-releases/releases";
 
 export type Fetch = (url: string, init?: { method?: string; redirect?: "manual" | "follow"; headers?: Record<string, string> }) => Promise<{
   ok: boolean;
@@ -58,7 +58,7 @@ export function assetNames(version: string, platform: string, arch: string): str
   throw new Error(`Obsidian cannot be fetched for this kind of computer yet (${platform}, ${arch}). Use --obsidian-app with an Obsidian that is installed.`);
 }
 
-export function assetUrl(version: string, name: string): string {
+function assetUrl(version: string, name: string): string {
   return `${RELEASES}/download/v${version}/${name}`;
 }
 

@@ -6,7 +6,6 @@ import { connect, PageClosed, PageReloaded, type Page } from "./cdp.ts";
 import { defaultCacheDir, installObsidian, programOfApp, resolveVersionKept, workDir } from "./install.ts";
 import { chooseScreen, freePort, makeScreen, start, startArgs, type Running } from "./launch.ts";
 import { parsePlugin, placePlugin, removePlaced, type Placed, type PluginSource } from "./plugins.ts";
-import type { Fetch } from "./releases.ts";
 import { dropUnkept, offerRunner, runCode, startCommand, stopFollowing, windowLeftOpen, turnOn, whenDone, whenIndexed, whenReady, workLeft, type Outcome, type Work } from "./session.ts";
 import { keepSettings, prepareProfile, restoreSettings, type Kept } from "./vault.ts";
 
@@ -58,6 +57,13 @@ export interface Io {
   fetch: typeof fetch;
   env: NodeJS.ProcessEnv;
 }
+
+/** Ends the run with `exit`, and with the words of what was thrown */
+const endWith =
+  (exit: number) =>
+  (error: unknown): never => {
+    throw new RunError(error instanceof Error ? error.message : String(error), exit);
+  };
 
 const isFolder = (path: string): boolean => existsSync(path) && statSync(path).isDirectory();
 
@@ -173,7 +179,7 @@ export function leftInWords(left: Work): string {
  *
  * @param seen told what was left at each look
  */
-export async function whenWorkEnds(page: Page, waited: () => boolean, seen: (left: Work) => void = () => undefined): Promise<Outcome> {
+async function whenWorkEnds(page: Page, waited: () => boolean, seen: (left: Work) => void): Promise<Outcome> {
   const watch: Watch = { moves: -1, since: Date.now(), collected: 0 };
   while (waited()) {
     const left = await workLeft(page);
@@ -248,7 +254,7 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
     try {
       return parsePlugin(spec, isFolder);
     } catch (error) {
-      throw new RunError(error instanceof Error ? error.message : String(error), EXIT.usage);
+      return endWith(EXIT.usage)(error);
     }
   };
   const sources = options.plugins.map(sourceOf);
@@ -284,12 +290,8 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
       }
     } else {
       const cache = options.cacheDir ?? defaultCacheDir(io.env);
-      const version = await lap("resolve", () => resolveVersionKept(options.obsidianVersion, cache, fetcher as unknown as Fetch)).catch((error: unknown) => {
-        throw new RunError(error instanceof Error ? error.message : String(error), EXIT.usage);
-      });
-      const installed = await lap("fetch", () => installObsidian(version, cache, fetcher, io.say)).catch((error: unknown) => {
-        throw new RunError(error instanceof Error ? error.message : String(error), EXIT.obsidian);
-      });
+      const version = await lap("resolve", () => resolveVersionKept(options.obsidianVersion, cache, fetcher)).catch(endWith(EXIT.usage));
+      const installed = await lap("fetch", () => installObsidian(version, cache, fetcher, io.say)).catch(endWith(EXIT.obsidian));
       program = installed.program;
       io.say(`Obsidian ${version}${installed.fromCache ? " (kept from before)" : ""}`);
     }
@@ -301,9 +303,7 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
     }
     const token = options.githubToken ?? io.env.GITHUB_TOKEN ?? io.env.GH_TOKEN ?? null;
     const place = async (source: PluginSource): Promise<void> => {
-      const one = await placePlugin(source, pluginsDir, process.cwd(), fetcher, token === "" ? null : token).catch((error: unknown) => {
-        throw new RunError(error instanceof Error ? error.message : String(error), EXIT.usage);
-      });
+      const one = await placePlugin(source, pluginsDir, process.cwd(), fetcher, token === "" ? null : token).catch(endWith(EXIT.usage));
       placed.push(one);
       if (!one.placed) {
         io.say(`The vault has the plugin ${one.id} already: that one is used.`);
@@ -319,14 +319,10 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
         if (!isFolder(folder)) {
           throw new RunError(`--settings names the plugin "${id}", which is not in the vault and was not named with --plugin.`, EXIT.usage);
         }
-        const given = await readFile(resolve(from), "utf8").catch(() => null);
-        let isJson = given !== null;
+        const given = await readFile(resolve(from), "utf8").catch(() => "");
         try {
-          JSON.parse(given ?? "");
+          JSON.parse(given);
         } catch {
-          isJson = false;
-        }
-        if (given === null || !isJson) {
           throw new RunError(`"${from}" could not be read as JSON: it was to be the settings of the plugin "${id}".`, EXIT.usage);
         }
         const file = join(folder, "data.json");
@@ -340,9 +336,7 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
     const port = await freePort();
     const screen = chooseScreen(process.platform, io.env, options.show);
     if (screen === "made") {
-      made = await lap("start", () => makeScreen()).catch((error: unknown) => {
-        throw new RunError(error instanceof Error ? error.message : String(error), EXIT.obsidian);
-      });
+      made = await lap("start", () => makeScreen()).catch(endWith(EXIT.obsidian));
     }
     // Given up before this point, there is no Obsidian to end: it is not started
     if (stopped) {
@@ -351,9 +345,7 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
     running = start(program, startArgs(profile, port, screen), made === null ? io.env : { ...io.env, DISPLAY: made.display });
     const live = running;
 
-    page = await lap("start", () => connect(port, START_LIMIT, () => live.ended())).catch((error: unknown) => {
-      throw new RunError(error instanceof Error ? error.message : String(error), EXIT.obsidian);
-    });
+    page = await lap("start", () => connect(port, START_LIMIT, () => live.ended())).catch(endWith(EXIT.obsidian));
     const open = page;
     // What a command says to the one who watches is passed on as that; the rest is the console of Obsidian
     open.onConsole((kind, text) => {
@@ -447,6 +439,9 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
             waiting = false;
           });
         // Nothing of its work is left, and a window it opened is: it asks something, and nobody is there to answer
+        if ((last as Work | null)?.said === true) {
+          ended = "said";
+        }
         const asking = outcome.ok ? await windowLeftOpen(open) : null;
         if (asking !== null) {
           outcome = { ok: false, result: null, error: `The command opened a window and left it open ("${asking}"). It waits for an answer that nobody is there to give, so its work was not done.` };

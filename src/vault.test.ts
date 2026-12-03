@@ -34,7 +34,7 @@ describe("keepSettings and restoreSettings", () => {
       await writeFile(join(folder, "graph.json"), "new");
       await mkdir(join(folder, "plugins", "run-only"));
       await rm(join(folder, "plugins", "run-only"), { recursive: true });
-      assert.deepEqual(await restoreSettings(kept), ["graph.json", "workspace.json"]);
+      await restoreSettings(kept);
 
       assert.equal(await readFile(join(folder, "workspace.json"), "utf8"), "before");
       assert.equal(await readFile(join(folder, "app.json"), "utf8"), "same");

@@ -309,7 +309,7 @@ const followWork = (isTraced: boolean): string => `(() => {
       console.log("[runner] Notice: " + text);
     }
   };
-  const notices = new MutationObserver((records) => {
+  const onNotices = (records) => {
     for (const record of records) {
       const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
       const changed = target && target.closest ? target.closest(".notice") : null;
@@ -320,7 +320,8 @@ const followWork = (isTraced: boolean): string => `(() => {
         else added.querySelectorAll(".notice").forEach(tell);
       }
     }
-  });
+  };
+  const notices = new MutationObserver(onNotices);
 
   work.start = (run) => {
     work.on = true;
@@ -337,7 +338,7 @@ const followWork = (isTraced: boolean): string => `(() => {
     unpatch();
     window.removeEventListener("unhandledrejection", onRejected);
     // What was shown last is still told
-    for (const record of notices.takeRecords()) { const target = record.target.nodeType === 1 ? record.target : record.target.parentElement; const changed = target && target.closest ? target.closest(".notice") : null; if (changed) tell(changed); }
+    onNotices(notices.takeRecords());
     notices.disconnect();
   };
   /**
@@ -373,7 +374,7 @@ export interface Work {
   frame: number;
   /** What the command has asked of the system and has no answer to yet, and programs it has started that still run */
   system: number;
-  /** True when the command has said itself that it is done, after all: that is then what counts */
+  /** True when the command has said that it will tell when it is done: what it tells is then what counts */
   said: boolean;
   /** Where in the code what is left was started, for a run that asked to be told (`--verbose`): some of the places, each once */
   started: string[];
@@ -419,7 +420,7 @@ export interface Started {
   threw: string | null;
 }
 
-/** Starts a command. A command that takes part in the run has a moment to say so. */
+/** Starts a command. Where its work cannot be followed, a command that takes part in the run has a moment to say so. */
 export async function startCommand(page: Page, id: string): Promise<Started> {
   return page.evaluate(`(async () => {
     const id = ${asCode(id)};
@@ -453,8 +454,8 @@ export async function startCommand(page: Page, id: string): Promise<Started> {
     const ran = applies && (work ? work.start(execute) : execute());
     // The timer of the page as it was: this wait is not work of the command
     const sleep = (ms) => new Promise((r) => (work ? work.sleep : setTimeout)(r, ms));
-    // By the clock, not by how often it was looked: a command that keeps the page busy would make a long wait of it
-    for (const until = performance.now() + 300; ran && threw === null && !state.claimed && performance.now() < until; ) await sleep(20);
+    // Where the work is followed, a claim that comes later is seen by \`workLeft\`: no wait for one here
+    for (const until = performance.now() + (work ? 0 : 300); ran && threw === null && !state.claimed && performance.now() < until; ) await sleep(20);
     return { found: true, similar: [], ran, claimed: state.claimed, followed: Boolean(work), threw };
   })()`);
 }
@@ -496,7 +497,7 @@ export function listCode(all: boolean): string {
 
 /** What is left of the work of the command that runs. Null where the work cannot be followed. */
 export async function workLeft(page: Page): Promise<Work | null> {
-  return page.evaluate<Work | null>(`(() => { const { work, state } = window.__owr; return work ? { ...work.left(), said: state.finished } : null; })()`);
+  return page.evaluate<Work | null>(`(() => { const { work, state } = window.__owr; return work ? { ...work.left(), said: state.claimed } : null; })()`);
 }
 
 /**

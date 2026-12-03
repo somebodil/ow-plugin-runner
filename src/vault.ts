@@ -16,7 +16,8 @@ export function vaultList(path: string, now: number): string {
   return JSON.stringify({ vaults: { [vaultId(path)]: { path, ts: now, open: true } }, updateDisabled: true });
 }
 
-const isThere = (path: string): Promise<boolean> =>
+/** Whether something is at the path */
+export const isThere = (path: string): Promise<boolean> =>
   stat(path).then(
     () => true,
     () => false,
@@ -55,13 +56,10 @@ export async function keepSettings(vault: string, configDir = ".obsidian"): Prom
  * Puts the settings folder back as it was kept: a file that was changed gets
  * its old content, a file that is new is removed, and a folder that was not
  * there is removed when nothing is left in it.
- *
- * @returns the names of the files that were put back or removed
  */
-export async function restoreSettings(kept: Kept): Promise<string[]> {
-  const touched: string[] = [];
+export async function restoreSettings(kept: Kept): Promise<void> {
   if (!(await isThere(kept.folder))) {
-    return touched;
+    return;
   }
   for (const entry of await readdir(kept.folder, { withFileTypes: true })) {
     if (!entry.isFile()) {
@@ -71,10 +69,8 @@ export async function restoreSettings(kept: Kept): Promise<string[]> {
     const before = kept.files.get(entry.name);
     if (before === undefined) {
       await rm(path, { force: true });
-      touched.push(entry.name);
     } else if (!before.equals(await readFile(path))) {
       await writeFile(path, before);
-      touched.push(entry.name);
     }
   }
   // Only what is empty goes: a folder that holds something of the user's stays
@@ -84,7 +80,6 @@ export async function restoreSettings(kept: Kept): Promise<string[]> {
   if (!kept.hadFolder) {
     await rmdir(kept.folder).catch(() => undefined);
   }
-  return touched.sort();
 }
 
 /** Makes the folder of a run for what Obsidian keeps about itself, with the vault to open in it */

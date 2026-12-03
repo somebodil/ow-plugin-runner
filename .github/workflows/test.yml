@@ -48,7 +48,7 @@ jobs:
         run: echo "version=$(node bin/owr.js resolve-version "${{ matrix.version }}")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
-          path: ~/.obsidian-cmd
+          path: ~/.owr
           key: obsidian-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.version }}
       - name: What the computer has
         run: |

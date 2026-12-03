@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { HELP, parseArgs } from "./args.ts";
 import { defaultCacheDir, installObsidian } from "./install.ts";
-import { resolveVersion, type Fetch } from "./releases.ts";
+import { resolveVersion } from "./releases.ts";
 import { EXIT, run, RunError, type Io } from "./run.ts";
 import { listCode, type Listed } from "./session.ts";
 
@@ -26,7 +26,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       return EXIT.usage;
     case "resolve-version":
       try {
-        process.stdout.write((await resolveVersion(parsed.version, fetch as unknown as Fetch)) + "\n");
+        process.stdout.write((await resolveVersion(parsed.version, fetch)) + "\n");
         return EXIT.ok;
       } catch (error) {
         say(error instanceof Error ? error.message : String(error));
@@ -34,7 +34,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       }
     case "install":
       try {
-        const version = await resolveVersion(parsed.options.obsidianVersion, fetch as unknown as Fetch);
+        const version = await resolveVersion(parsed.options.obsidianVersion, fetch);
         const installed = await installObsidian(version, parsed.options.cacheDir ?? defaultCacheDir(), fetch, say);
         process.stdout.write(installed.program + "\n");
         return EXIT.ok;

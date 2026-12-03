@@ -1,5 +1,6 @@
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
+import { isThere } from "./vault.ts";
 
 /** Where a plugin for a run comes from */
 export type PluginSource =
@@ -82,12 +83,6 @@ export function releaseFileUrl(source: { owner: string; repo: string; tag: strin
   const base = `https://github.com/${source.owner}/${source.repo}/releases`;
   return source.tag === null ? `${base}/latest/download/${file}` : `${base}/download/${encodeURIComponent(source.tag)}/${file}`;
 }
-
-const isThere = (path: string): Promise<boolean> =>
-  stat(path).then(
-    () => true,
-    () => false,
-  );
 
 /** The id of a plugin, from its manifest */
 function idOf(manifest: string, from: string): string {

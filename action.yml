@@ -46,7 +46,7 @@ runs:
       run: echo "version=$(node "$GITHUB_ACTION_PATH/bin/owr.js" resolve-version "${{ inputs.obsidian-version }}")" >> "$GITHUB_OUTPUT"
     - uses: actions/cache@v4
       with:
-        path: ~/.obsidian-cmd
+        path: ~/.owr
         key: obsidian-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.version }}
     - id: run
       shell: bash

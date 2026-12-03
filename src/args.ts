@@ -111,7 +111,7 @@ Options
 `;
 
 /** The most seconds a command may be given. A timer of Node.js that is set for longer goes off at once. */
-export const LONGEST_TIMEOUT = 2_147_483;
+const LONGEST_TIMEOUT = 2_147_483;
 
 /** A value given as `key=value`: read as JSON when it is JSON, else kept as text */
 function valueOf(text: string): unknown {

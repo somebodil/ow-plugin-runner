@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { findAsset, normalVersion, resolveVersion, type Fetch } from "./releases.ts";
+import { isThere } from "./vault.ts";
 
 /**
  * Where Obsidian is kept between runs: `.owr` in the home folder,
@@ -46,12 +47,6 @@ function run(command: string, args: string[]): Promise<void> {
   });
 }
 
-const exists = (path: string): Promise<boolean> =>
-  stat(path).then(
-    () => true,
-    () => false,
-  );
-
 export interface Installed {
   version: string;
   /** The program to start */
@@ -78,10 +73,10 @@ export async function installObsidian(
 ): Promise<Installed> {
   const folder = join(cacheDir, `obsidian-${version}-${platform}-${arch}`);
   const program = programIn(folder, platform);
-  if (await exists(program)) {
+  if (await isThere(program)) {
     return { version, program, fromCache: true };
   }
-  const asset = await findAsset(version, platform, arch, fetcher as unknown as Fetch);
+  const asset = await findAsset(version, platform, arch, fetcher);
   await mkdir(cacheDir, { recursive: true });
   const work = await mkdtemp(join(cacheDir, `.fetch-${version}-`));
   try {
@@ -117,14 +112,14 @@ export async function installObsidian(
         await run("hdiutil", ["detach", mount, "-force"]).catch(() => undefined);
       }
     }
-    if (!(await exists(programIn(unpacked, platform)))) {
+    if (!(await isThere(programIn(unpacked, platform)))) {
       throw new Error(`"${asset.name}" was unpacked, but the program of Obsidian is not in it.`);
     }
     try {
       await rename(unpacked, folder);
     } catch (error) {
       // Another run has put it there in the meantime: that one is as good
-      if (!(await exists(program))) {
+      if (!(await isThere(program))) {
         throw error;
       }
     }
