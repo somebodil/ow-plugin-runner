@@ -31,7 +31,7 @@ describe("resolveVersionKept", () => {
   };
 
   it("asks which version is the newest once, and takes that for ten minutes", async () => {
-    const cache = await mkdtemp(join(tmpdir(), "ocr-test-"));
+    const cache = await mkdtemp(join(tmpdir(), "owr-test-"));
     try {
       const asked = { times: 0 };
       assert.equal(await resolveVersionKept("latest", cache, latestIs("1.15.1", asked), 1_000_000), "1.15.1");
@@ -45,7 +45,7 @@ describe("resolveVersionKept", () => {
   });
 
   it("takes a version that is named as it is, whatever was found before", async () => {
-    const cache = await mkdtemp(join(tmpdir(), "ocr-test-"));
+    const cache = await mkdtemp(join(tmpdir(), "owr-test-"));
     try {
       const asked = { times: 0 };
       await resolveVersionKept("latest", cache, latestIs("1.15.1", asked), 5);

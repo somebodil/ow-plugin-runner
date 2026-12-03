@@ -79,7 +79,7 @@ describe("placePlugin", () => {
     }) as unknown as typeof fetch;
 
   it("puts a plugin from a folder under its id, and takes it away again", async () => {
-    const work = await mkdtemp(join(tmpdir(), "ocr-test-"));
+    const work = await mkdtemp(join(tmpdir(), "owr-test-"));
     try {
       await mkdir(join(work, "src"));
       await writeFile(join(work, "src", "manifest.json"), JSON.stringify({ id: "my-plugin" }));
@@ -96,7 +96,7 @@ describe("placePlugin", () => {
   });
 
   it("fetches a plugin from its release, with the style sheet when there is one", async () => {
-    const work = await mkdtemp(join(tmpdir(), "ocr-test-"));
+    const work = await mkdtemp(join(tmpdir(), "owr-test-"));
     try {
       const files = { "manifest.json": JSON.stringify({ id: "from-web" }), "main.js": "x", "styles.css": "a{}" };
       const placed = await placePlugin({ kind: "release", owner: "o", repo: "r", tag: null }, join(work, "plugins"), work, answering(files), null);
@@ -108,7 +108,7 @@ describe("placePlugin", () => {
   });
 
   it("asks for the files of a release at the same time", async () => {
-    const work = await mkdtemp(join(tmpdir(), "ocr-test-"));
+    const work = await mkdtemp(join(tmpdir(), "owr-test-"));
     try {
       const files: Record<string, string> = { "manifest.json": JSON.stringify({ id: "from-web" }), "main.js": "x", "styles.css": "a{}" };
       let open = 0;
@@ -127,7 +127,7 @@ describe("placePlugin", () => {
   });
 
   it("uses the plugin the vault has already, and does not take that one away", async () => {
-    const work = await mkdtemp(join(tmpdir(), "ocr-test-"));
+    const work = await mkdtemp(join(tmpdir(), "owr-test-"));
     try {
       await mkdir(join(work, "plugins", "from-web"), { recursive: true });
       await writeFile(join(work, "plugins", "from-web", "main.js"), "the user's");
@@ -142,7 +142,7 @@ describe("placePlugin", () => {
   });
 
   it("fetches a community plugin from the repository the list names, and the release that was asked for", async () => {
-    const work = await mkdtemp(join(tmpdir(), "ocr-test-"));
+    const work = await mkdtemp(join(tmpdir(), "owr-test-"));
     try {
       const asked: string[] = [];
       const files: Record<string, string> = {
@@ -165,7 +165,7 @@ describe("placePlugin", () => {
   });
 
   it("does not ask for the list when the vault has the community plugin already", async () => {
-    const work = await mkdtemp(join(tmpdir(), "ocr-test-"));
+    const work = await mkdtemp(join(tmpdir(), "owr-test-"));
     try {
       await mkdir(join(work, "plugins", "from-list"), { recursive: true });
       const asked: string[] = [];
@@ -182,7 +182,7 @@ describe("placePlugin", () => {
   });
 
   it("says what is missing", async () => {
-    const work = await mkdtemp(join(tmpdir(), "ocr-test-"));
+    const work = await mkdtemp(join(tmpdir(), "owr-test-"));
     try {
       await mkdir(join(work, "empty"));
       await assert.rejects(placePlugin({ kind: "folder", path: "empty" }, join(work, "plugins"), work, answering({}), null), /has no manifest\.json/);

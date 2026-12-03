@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import { listInWords } from "./cli.ts";
 import { EXIT } from "./run.ts";
@@ -11,8 +12,20 @@ import { EXIT } from "./run.ts";
 const sleep = (millis: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, millis));
 
 describe("main", () => {
+  it("says the version of the package", async () => {
+    const known = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    const child = spawn(process.execPath, [fileURLToPath(new URL("../bin/owr.js", import.meta.url)), "--version"], { stdio: ["ignore", "pipe", "inherit"] });
+    let said = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      said += chunk.toString();
+    });
+    const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
+    assert.equal(code, EXIT.ok);
+    assert.equal(said, known.version + "\n");
+  });
+
   it("puts the vault back when it is told to stop a second time while it tidies up", { timeout: 120_000 }, async () => {
-    const work = await mkdtemp(join(tmpdir(), "ocr-test-"));
+    const work = await mkdtemp(join(tmpdir(), "owr-test-"));
     try {
       const vault = join(work, "vault");
       const plugin = join(work, "plugin");

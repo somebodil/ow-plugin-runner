@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { keepSettings, restoreSettings, vaultId, vaultList } from "./vault.ts";
 
-const temp = (): Promise<string> => mkdtemp(join(tmpdir(), "ocr-test-"));
+const temp = (): Promise<string> => mkdtemp(join(tmpdir(), "owr-test-"));
 
 describe("vaultId and vaultList", () => {
   it("gives the same folder the same id, and another folder another", () => {
