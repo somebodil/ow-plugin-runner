@@ -1,4 +1,4 @@
-// A plugin for the tests of obsidian-cmd-runner: commands that end in each way a command can.
+// A plugin for the tests of owr: commands that end in each way a command can.
 const { Modal, Notice, Plugin } = require("obsidian");
 const timers = require("timers");
 const zlib = require("zlib");
@@ -15,7 +15,7 @@ module.exports = class RunnerProbe extends Plugin {
       id: "report",
       name: "Report",
       callback: async () => {
-        const runner = window.obsidianCmdRunner;
+        const runner = window.owr;
         runner?.claim();
         try {
           await new Promise((resolve) => setTimeout(resolve, 200));
@@ -34,6 +34,7 @@ module.exports = class RunnerProbe extends Plugin {
       id: "fail",
       name: "Fail",
       callback: () => {
+        // By the first name of the runner, which plugins written for it then still use
         const runner = window.obsidianCmdRunner;
         runner?.claim();
         setTimeout(() => runner?.fail(new Error("The probe was asked to fail.")), 50);
@@ -44,7 +45,7 @@ module.exports = class RunnerProbe extends Plugin {
       id: "hang",
       name: "Hang",
       callback: () => {
-        const runner = window.obsidianCmdRunner;
+        const runner = window.owr;
         runner?.claim();
         runner?.log("hanging");
       },

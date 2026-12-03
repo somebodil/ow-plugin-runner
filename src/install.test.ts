@@ -8,12 +8,12 @@ import type { Fetch } from "./releases.ts";
 
 describe("where things are", () => {
   it("keeps Obsidian in one folder of the home folder, or where it is told", () => {
-    assert.equal(defaultCacheDir({ HOME: "/home/me" }), join("/home/me", ".obsidian-cmd"));
+    assert.equal(defaultCacheDir({ HOME: "/home/me" }), join("/home/me", ".owr"));
     // With no HOME, as on Windows: the home folder the system names
-    assert.equal(defaultCacheDir({}), join(homedir(), ".obsidian-cmd"));
-    assert.equal(defaultCacheDir({ HOME: "" }), join(homedir(), ".obsidian-cmd"));
-    assert.equal(defaultCacheDir({ OBSIDIAN_CMD_RUNNER_CACHE: "/mine", HOME: "/home/me" }), "/mine");
-    assert.equal(defaultCacheDir({ OBSIDIAN_CMD_RUNNER_CACHE: "", HOME: "/home/me" }), join("/home/me", ".obsidian-cmd"));
+    assert.equal(defaultCacheDir({}), join(homedir(), ".owr"));
+    assert.equal(defaultCacheDir({ HOME: "" }), join(homedir(), ".owr"));
+    assert.equal(defaultCacheDir({ OWR_CACHE: "/mine", HOME: "/home/me" }), "/mine");
+    assert.equal(defaultCacheDir({ OWR_CACHE: "", HOME: "/home/me" }), join("/home/me", ".owr"));
   });
 
   it("finds the program in what was unpacked, and in an app that is installed", () => {

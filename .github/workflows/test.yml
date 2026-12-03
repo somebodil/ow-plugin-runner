@@ -45,7 +45,7 @@ jobs:
         with:
           node-version: 24
       - id: version
-        run: echo "version=$(node bin/obsidian-cmd-runner.js resolve-version "${{ matrix.version }}")" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(node bin/owr.js resolve-version "${{ matrix.version }}")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: ~/.obsidian-cmd
@@ -58,7 +58,7 @@ jobs:
       - name: Runs in a real Obsidian
         env:
           OBSIDIAN_VERSION: ${{ steps.version.outputs.version }}
-          OBSIDIAN_CMD_RUNNER_SCREEN: ${{ matrix.screen }}
+          OWR_SCREEN: ${{ matrix.screen }}
         run: node --test test/e2e.ts
 
   # The action itself, as another repository would use it

@@ -1,8 +1,8 @@
-name: obsidian-cmd-runner
-description: Runs a command of an Obsidian plugin in a vault, without the window of Obsidian.
+name: owr
+description: Unofficial. Runs a command of an Obsidian plugin in a vault, without the window of Obsidian. Not made by Obsidian.
 branding:
   icon: terminal
-  color: purple
+  color: gray-dark
 inputs:
   vault:
     description: The folder of the vault
@@ -43,7 +43,7 @@ runs:
         node-version: 24
     - id: version
       shell: bash
-      run: echo "version=$(node "$GITHUB_ACTION_PATH/bin/obsidian-cmd-runner.js" resolve-version "${{ inputs.obsidian-version }}")" >> "$GITHUB_OUTPUT"
+      run: echo "version=$(node "$GITHUB_ACTION_PATH/bin/owr.js" resolve-version "${{ inputs.obsidian-version }}")" >> "$GITHUB_OUTPUT"
     - uses: actions/cache@v4
       with:
         path: ~/.obsidian-cmd
@@ -60,7 +60,7 @@ runs:
         args=(--vault "${{ inputs.vault }}" --obsidian-version "${{ steps.version.outputs.version }}" --timeout "${{ inputs.timeout }}" --json)
         while IFS= read -r line; do [ -n "$line" ] && args+=(--plugin "$line"); done <<< "$INPUT_PLUGINS"
         while IFS= read -r line; do [ -n "$line" ] && args+=(--command "$line"); done <<< "$INPUT_COMMANDS"
-        if [ -n "$INPUT_ARGS" ]; then printf '%s' "$INPUT_ARGS" > "$RUNNER_TEMP/obsidian-cmd-runner-args.json"; args+=(--args-file "$RUNNER_TEMP/obsidian-cmd-runner-args.json"); fi
+        if [ -n "$INPUT_ARGS" ]; then printf '%s' "$INPUT_ARGS" > "$RUNNER_TEMP/owr-args.json"; args+=(--args-file "$RUNNER_TEMP/owr-args.json"); fi
         if [ "${{ inputs.vault-plugins }}" = "false" ]; then args+=(--no-vault-plugins); fi
-        node "$GITHUB_ACTION_PATH/bin/obsidian-cmd-runner.js" "${args[@]}" | tee "$RUNNER_TEMP/obsidian-cmd-runner-result.json"
-        { echo "result<<OBSIDIAN_CMD_RUNNER_EOF"; cat "$RUNNER_TEMP/obsidian-cmd-runner-result.json"; echo "OBSIDIAN_CMD_RUNNER_EOF"; } >> "$GITHUB_OUTPUT"
+        node "$GITHUB_ACTION_PATH/bin/owr.js" "${args[@]}" | tee "$RUNNER_TEMP/owr-result.json"
+        { echo "result<<OWR_EOF"; cat "$RUNNER_TEMP/owr-result.json"; echo "OWR_EOF"; } >> "$GITHUB_OUTPUT"

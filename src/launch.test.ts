@@ -19,8 +19,8 @@ describe("chooseScreen", () => {
   });
 
   it("takes the one that is chosen by hand", () => {
-    assert.equal(chooseScreen("linux", { OBSIDIAN_CMD_RUNNER_SCREEN: "made" }, false), "made");
-    assert.equal(chooseScreen("linux", { OBSIDIAN_CMD_RUNNER_SCREEN: "sideways" }, false), "none");
+    assert.equal(chooseScreen("linux", { OWR_SCREEN: "made" }, false), "made");
+    assert.equal(chooseScreen("linux", { OWR_SCREEN: "sideways" }, false), "none");
   });
 });
 

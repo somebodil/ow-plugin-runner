@@ -3,7 +3,7 @@
   "name": "Runner probe",
   "version": "1.0.0",
   "minAppVersion": "1.0.0",
-  "description": "Commands for testing obsidian-cmd-runner.",
-  "author": "obsidian-cmd-runner",
+  "description": "Commands for testing owr.",
+  "author": "owr",
   "isDesktopOnly": false
 }

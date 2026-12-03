@@ -1,9 +1,9 @@
 /**
- * obsidian-cmd-runner as a package: the same run the command line does, to
+ * owr as a package: the same run the command line does, to
  * be called from code.
  *
  * ```ts
- * import { run, DEFAULTS } from "obsidian-cmd-runner";
+ * import { run, DEFAULTS } from "owr";
  *
  * const result = await run(
  *   { ...DEFAULTS, vault: "notes", plugins: ["./my-plugin"], commands: ["my-plugin:export"] },

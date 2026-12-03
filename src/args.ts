@@ -17,7 +17,7 @@ export interface Options {
   settings: Record<string, string>;
   /** JavaScript that is run inside Obsidian, as text: for what the program asks of Obsidian itself, as the list of its commands */
   evalCode: string | null;
-  /** What a command is given: `window.obsidianCmdRunner.args` */
+  /** What a command is given: `window.owr.args` */
   args: Record<string, unknown>;
   /**
    * When a command counts as done: `auto` (it says so itself, or else its
@@ -71,15 +71,16 @@ export const DEFAULTS: Options = {
   show: false,
 };
 
-export const HELP = `obsidian-cmd-runner: runs a command of an Obsidian plugin without the window of Obsidian
+export const HELP = `owr: runs a command of an Obsidian plugin without the window of Obsidian.
+Not made by Obsidian, nor endorsed or supported by it.
 
 Usage
-  obsidian-cmd-runner [options]                 run commands in a vault
-  obsidian-cmd-runner commands [options]        list the commands that can be run: the ids
-                                                of the plugins in the vault and of --plugin;
-                                                with --all, those of Obsidian itself as well
-  obsidian-cmd-runner install [options]         only fetch Obsidian
-  obsidian-cmd-runner resolve-version [version] print the version that would be used
+  owr [options]                 run commands in a vault
+  owr commands [options]        list the commands that can be run: the ids
+                                of the plugins in the vault and of --plugin;
+                                with --all, those of Obsidian itself as well
+  owr install [options]         only fetch Obsidian
+  owr resolve-version [version] print the version that would be used
 
 A run needs something to run: --command or --eval, at least one of them.
 
@@ -100,8 +101,8 @@ Options
   --timeout <seconds>          how long a command may take (default: 600)
   --no-vault-plugins           leave the plugins the vault has turned on off
   --keep                       leave in the vault what the run put there
-  --cache-dir <folder>         where Obsidian is kept between runs (default: .obsidian-cmd in
-                               your home folder, or what OBSIDIAN_CMD_RUNNER_CACHE names)
+  --cache-dir <folder>         where Obsidian is kept between runs (default: .owr in
+                               your home folder, or what OWR_CACHE names)
   --github-token <token>       for a plugin in a repository that is not public (or set GITHUB_TOKEN)
   --json                       print the result as JSON
   --verbose                    print what Obsidian writes to its console
@@ -251,7 +252,7 @@ export function parseArgs(argv: readonly string[], readJson: (path: string) => u
           break;
         case "--all":
           if (kind !== "commands") {
-            throw new Error("--all goes with commands: obsidian-cmd-runner commands --all.");
+            throw new Error("--all goes with commands: owr commands --all.");
           }
           all = true;
           break;

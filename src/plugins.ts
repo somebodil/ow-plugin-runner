@@ -129,7 +129,7 @@ async function fetchRelease(source: { owner: string; repo: string; tag: string |
   }
   // A repository that is not public gives its files only through the API, to the one who has the token
   const api = `https://api.github.com/repos/${source.owner}/${source.repo}/releases/${source.tag === null ? "latest" : "tags/" + encodeURIComponent(source.tag)}`;
-  const headers = { authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28", "user-agent": "obsidian-cmd-runner" };
+  const headers = { authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28", "user-agent": "owr" };
   const reply = await fetcher(api, { headers: { ...headers, accept: "application/vnd.github+json" } });
   if (!reply.ok) {
     throw new Error(`The release of the plugin ${name} could not be read (GitHub answered ${String(reply.status)}).`);

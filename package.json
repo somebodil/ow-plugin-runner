@@ -1,29 +1,28 @@
 {
-  "name": "obsidian-cmd-runner",
-  "version": "0.3.0",
-  "description": "Runs a command of an Obsidian plugin without the window of Obsidian: on a server, or from a script",
+  "name": "owr",
+  "version": "0.4.0",
+  "description": "Runs a command of an Obsidian plugin without the window of Obsidian: on a server, or from a script. Unofficial: not made by Obsidian.",
   "license": "MIT",
   "author": "somebodil",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/somebodil/obsidian-cmd-runner.git"
+    "url": "git+https://github.com/somebodil/owr.git"
   },
-  "homepage": "https://github.com/somebodil/obsidian-cmd-runner#readme",
+  "homepage": "https://github.com/somebodil/owr#readme",
   "bugs": {
-    "url": "https://github.com/somebodil/obsidian-cmd-runner/issues"
+    "url": "https://github.com/somebodil/owr/issues"
   },
   "keywords": [
     "obsidian",
     "obsidian-plugin",
     "cli",
-    "headless",
     "ci",
     "github-actions",
     "automation"
   ],
   "type": "module",
   "bin": {
-    "obsidian-cmd-runner": "bin/obsidian-cmd-runner.js"
+    "owr": "bin/owr.js"
   },
   "exports": {
     ".": {

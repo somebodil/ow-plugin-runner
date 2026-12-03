@@ -1,8 +1,8 @@
 # Which versions of Obsidian it works with, and how that is kept
 
-obsidian-cmd-runner drives Obsidian in ways Obsidian does not promise to keep. So the promise is made here, and kept by tests:
+owr drives Obsidian in ways Obsidian does not promise to keep. So the promise is made here, and kept by tests:
 
-**A version of obsidian-cmd-runner works with every Obsidian from the oldest one below to the newest one there is. A change to the runner does not take a version away.**
+**A version of owr works with every Obsidian from the oldest one below to the newest one there is. A change to the runner does not take a version away.**
 
 ## The versions
 

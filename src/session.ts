@@ -9,7 +9,7 @@ import type { Page } from "./cdp.ts";
  * settings page uses (`app.plugins`), which is not promised to stay as it is.
  */
 
-/** What a command that takes part in a run finds as `window.obsidianCmdRunner` */
+/** What a command that takes part in a run finds as `window.owr` */
 export interface RunnerInPage {
   /** The version of this agreement */
   version: 1;
@@ -379,24 +379,28 @@ export interface Work {
   started: string[];
 }
 
-/** Puts `window.obsidianCmdRunner` into the page, fresh for one command */
+/**
+ * Puts `window.owr` into the page, fresh for one command. `window.obsidianCmdRunner`
+ * is the same, for plugins written for the runner when it had its first name.
+ */
 export async function offerRunner(page: Page, args: Record<string, unknown>, isTraced = false): Promise<void> {
   await page.evaluate(`(async () => {
     const state = { claimed: false, finished: false, ok: false, result: null, error: null };
     let settle;
     const done = new Promise((resolve) => { settle = resolve; });
-    window.__obsidianCmdRunner?.work?.stop();
+    window.__owr?.work?.stop();
     let work = ${followWork(isTraced)};
     if (work && !(await work.check())) work = null;
-    window.__obsidianCmdRunner = { state, done, work };
-    window.obsidianCmdRunner = {
+    window.__owr = { state, done, work };
+    window.owr = {
       version: 1,
       args: ${asCode(args)},
-      claim() { state.claimed = true; window.__obsidianCmdRunner.work?.stop(); },
+      claim() { state.claimed = true; window.__owr.work?.stop(); },
       done(result) { if (state.finished) return; state.claimed = true; state.finished = true; state.ok = true; state.result = result === undefined ? null : result; settle(); },
       fail(error) { if (state.finished) return; state.claimed = true; state.finished = true; state.error = error instanceof Error ? error.message : String(error); settle(); },
       log(message) { console.log("[runner] " + String(message)); },
     };
+    window.obsidianCmdRunner = window.owr;
   })()`);
 }
 
@@ -419,8 +423,8 @@ export interface Started {
 export async function startCommand(page: Page, id: string): Promise<Started> {
   return page.evaluate(`(async () => {
     const id = ${asCode(id)};
-    const state = window.__obsidianCmdRunner.state;
-    const work = window.__obsidianCmdRunner.work;
+    const state = window.__owr.state;
+    const work = window.__owr.work;
     if (!app.commands.commands[id]) {
       const plugin = id.split(":")[0] + ":";
       return { found: false, similar: Object.keys(app.commands.commands).filter((known) => known.startsWith(plugin)).sort().slice(0, 30), ran: false, claimed: false, followed: false, threw: null };
@@ -430,7 +434,7 @@ export async function startCommand(page: Page, id: string): Promise<Started> {
     // As Obsidian takes the answer: a command that gives back nothing does not apply either
     const applies = typeof command.checkCallback !== "function" || Boolean(command.checkCallback(true));
     // The windows that are open before the command: one that is there after it and was not before is the command's
-    window.__obsidianCmdRunner.windows = new Set(document.querySelectorAll(".modal-container"));
+    window.__owr.windows = new Set(document.querySelectorAll(".modal-container"));
     let threw = null;
     // Obsidian keeps to itself what a command throws, and says only that the command did not run. So a
     // command that needs nothing of the editor is called here as Obsidian would call it, and what it
@@ -492,7 +496,7 @@ export function listCode(all: boolean): string {
 
 /** What is left of the work of the command that runs. Null where the work cannot be followed. */
 export async function workLeft(page: Page): Promise<Work | null> {
-  return page.evaluate<Work | null>(`(() => { const { work, state } = window.__obsidianCmdRunner; return work ? { ...work.left(), said: state.finished } : null; })()`);
+  return page.evaluate<Work | null>(`(() => { const { work, state } = window.__owr; return work ? { ...work.left(), said: state.finished } : null; })()`);
 }
 
 /**
@@ -501,7 +505,7 @@ export async function workLeft(page: Page): Promise<Work | null> {
  */
 export async function dropUnkept(page: Page): Promise<void> {
   await page.send("HeapProfiler.collectGarbage");
-  await page.evaluate(`(() => { window.__obsidianCmdRunner?.work?.nudge(); })()`);
+  await page.evaluate(`(() => { window.__owr?.work?.nudge(); })()`);
 }
 
 /**
@@ -512,7 +516,7 @@ export async function dropUnkept(page: Page): Promise<void> {
  */
 export async function windowLeftOpen(page: Page): Promise<string | null> {
   return page.evaluate<string | null>(`(() => {
-    const before = window.__obsidianCmdRunner.windows;
+    const before = window.__owr.windows;
     if (!before) return null;
     const opened = Array.from(document.querySelectorAll(".modal-container")).find((one) => !before.has(one));
     if (!opened) return null;
@@ -525,7 +529,7 @@ export async function windowLeftOpen(page: Page): Promise<string | null> {
 
 /** Stops following the work of a command: the page is as it was */
 export async function stopFollowing(page: Page): Promise<void> {
-  await page.evaluate(`(() => { window.__obsidianCmdRunner?.work?.stop(); })()`);
+  await page.evaluate(`(() => { window.__owr?.work?.stop(); })()`);
 }
 
 export interface Outcome {
@@ -537,7 +541,7 @@ export interface Outcome {
 /** Waits for a command that takes part in the run to say that it is done */
 export async function whenDone(page: Page): Promise<Outcome> {
   const text = await page.evaluate<string>(`(async () => {
-    const { state, done } = window.__obsidianCmdRunner;
+    const { state, done } = window.__owr;
     await done;
     try {
       return JSON.stringify({ ok: state.ok, result: state.result, error: state.error });
@@ -548,10 +552,10 @@ export async function whenDone(page: Page): Promise<Outcome> {
   return JSON.parse(text) as Outcome;
 }
 
-/** Runs a piece of JavaScript in Obsidian. `runner` in it is `window.obsidianCmdRunner`. What it returns is the result. */
+/** Runs a piece of JavaScript in Obsidian. `runner` in it is `window.owr`. What it returns is the result. */
 export async function runCode(page: Page, code: string): Promise<Outcome> {
   const text = await page.evaluate<string>(`(async () => {
-    const runner = window.obsidianCmdRunner;
+    const runner = window.owr;
     try {
       const result = await (async () => {\n${code}\n})();
       return JSON.stringify({ ok: true, result: result === undefined ? null : result, error: null });
