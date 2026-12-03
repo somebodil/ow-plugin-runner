@@ -1,9 +1,9 @@
-# owr
+# owpr
 
 Run a command of an [Obsidian](https://obsidian.md) plugin from the command line.
 
 ```sh
-owr --vault notes --plugin owner/repo --command plugin-id:command-id
+owpr --vault notes --plugin owner/repo --command plugin-id:command-id
 ```
 
 It starts a real Obsidian with no window, opens your vault, turns the plugin on, runs the command, waits until the work is done, and ends. What the plugin does there is what it does when you press its command yourself, because it is the same program.
@@ -12,7 +12,7 @@ It starts a real Obsidian with no window, opens your vault, turns the plugin on,
 - **For a build server.** Nothing to click, no screen needed on Linux, and the program ends with a number that says how it went.
 - **Your vault is left as it was.** The plugin is put in for the run and taken out after it, and the settings Obsidian writes are put back.
 
-owr is not made by Obsidian, nor endorsed or supported by it. Obsidian is not part of this package: the version you ask for is fetched from where Obsidian publishes it.
+owpr is not made by Obsidian, nor endorsed or supported by it. Obsidian is not part of this package: the version you ask for is fetched from where Obsidian publishes it.
 
 ## Contents
 
@@ -37,7 +37,7 @@ owr is not made by Obsidian, nor endorsed or supported by it. Obsidian is not pa
 You need [Node.js](https://nodejs.org) 22.18 or later, on Linux (x64 or arm64) or macOS. On Linux nothing else: Obsidian runs with no screen at all.
 
 ```sh
-npm install -g @somebodil/owr
+npm install -g ow-plugin-runner
 ```
 
 The first run fetches Obsidian (about 130 MB on Linux, 230 MB on macOS) and keeps it for later runs.
@@ -47,19 +47,19 @@ The first run fetches Obsidian (about 130 MB on Linux, 230 MB on macOS) and keep
 **See which commands a plugin has:**
 
 ```sh
-owr commands --vault notes --plugin owner/repo
+owpr commands --vault notes --plugin owner/repo
 ```
 
 **Run one:**
 
 ```sh
-owr --vault notes --plugin owner/repo --command plugin-id:command-id
+owpr --vault notes --plugin owner/repo --command plugin-id:command-id
 ```
 
 **Run several, in order.** A command that fails ends the run:
 
 ```sh
-owr --vault notes \
+owpr --vault notes \
   --plugin owner/first --plugin owner/second \
   --command first:prepare --command second:export
 ```
@@ -82,11 +82,11 @@ owr --vault notes \
 A command is named by its id, `plugin-id:command-id`. Obsidian does not show ids, and a plugin was not written to be run this way, so its README will not tell you. Ask:
 
 ```sh
-owr commands --vault notes --plugin owner/repo
+owpr commands --vault notes --plugin owner/repo
 ```
 
 ```sh
-owr commands --vault notes --plugin obsidian-vault-changelog
+owpr commands --vault notes --plugin obsidian-vault-changelog
 ```
 
 ```
@@ -120,7 +120,7 @@ Each of these was run this way before it was put on the list: with Obsidian 1.15
 **They work with settings.** A plugin reads its settings from its file `data.json`. `--settings plugin-id=file.json` gives it that file for the run, also a plugin that is brought with `--plugin`:
 
 ```sh
-owr --vault notes --plugin platers/obsidian-linter \
+owpr --vault notes --plugin platers/obsidian-linter \
   --settings obsidian-linter=linter.json --command obsidian-linter:lint-all-files
 ```
 
@@ -142,7 +142,7 @@ await app.workspace.getLeaf(false).openFile(note);
 ```
 
 ```sh
-owr --vault notes --plugin platers/obsidian-linter --settings obsidian-linter=linter.json \
+owpr --vault notes --plugin platers/obsidian-linter --settings obsidian-linter=linter.json \
   --eval open.js --arg note=Projects/Plan.md --command obsidian-linter:lint-file
 ```
 
@@ -197,7 +197,7 @@ What to know of all of them:
 | `--obsidian-app <path>` | Use an Obsidian that is installed, and fetch nothing. |
 | `--no-vault-plugins` | Leave the plugins the vault has turned on off. |
 | `--keep` | Leave in the vault what the run put there. |
-| `--cache-dir <folder>` | Where Obsidian is kept between runs. To begin with, `.owr` in your home folder, on every kind of computer. `OWR_CACHE` in the environment names another folder as well. |
+| `--cache-dir <folder>` | Where Obsidian is kept between runs. To begin with, `.owpr` in your home folder, on every kind of computer. `OWPR_CACHE` in the environment names another folder as well. |
 | `--github-token <token>` | For a plugin in a repository that is not public. `GITHUB_TOKEN` in the environment does the same. |
 | `--json` | Print the result as JSON. |
 | `--verbose` | Print what Obsidian writes to its console, how long each part took, and for a command that took too long, where in the code its work was started. |
@@ -206,9 +206,9 @@ What to know of all of them:
 Other things it can do:
 
 ```sh
-owr commands [options]                  # list the commands that can be run
-owr install --obsidian-version 1.14.5   # only fetch Obsidian
-owr resolve-version                     # print the version that would be used
+owpr commands [options]                  # list the commands that can be run
+owpr install --obsidian-version 1.14.5   # only fetch Obsidian
+owpr resolve-version                     # print the version that would be used
 ```
 
 ### Naming a plugin
@@ -267,7 +267,7 @@ Do not run it on a vault that is open in your own Obsidian at the same time: two
 
 **It works with Obsidian from 1.6.7 on, and is kept working with the newest.** The tests run in a real Obsidian with the oldest version and the latest, on every change and once a week, so that a new Obsidian is tried before you find out that it does not work. A version is not dropped to make a change easier. Which versions were tried on which kind of computer, and what the runner uses of Obsidian that Obsidian does not promise, is in [COMPATIBILITY.md](COMPATIBILITY.md).
 
-`--obsidian-version` takes any version Obsidian has published with a program for your kind of computer: see [its releases](https://github.com/obsidianmd/obsidian-releases/releases). The first run with a version fetches it into `.owr` in your home folder, and later runs take it from there. The folder holds nothing that cannot be fetched again: delete it, or a version in it, whenever you like. Which version is the newest is asked of GitHub at most every ten minutes.
+`--obsidian-version` takes any version Obsidian has published with a program for your kind of computer: see [its releases](https://github.com/obsidianmd/obsidian-releases/releases). The first run with a version fetches it into `.owpr` in your home folder, and later runs take it from there. The folder holds nothing that cannot be fetched again: delete it, or a version in it, whenever you like. Which version is the newest is asked of GitHub at most every ten minutes.
 
 A run is as far as it can be from your own Obsidian: it has a profile of its own, which is thrown away after the run, and it does not check for updates.
 
@@ -280,7 +280,7 @@ Measured with a command that takes a fifth of a second, with Obsidian in the cac
 
 With the plugin vault-to-site, a site of 302 notes with 304 diagrams is built on such a server in 3 seconds, and the whole job, from the checkout to the site, takes under 20.
 
-**The window.** On Linux there is no window, and nothing has to be installed for one. On macOS the window of Obsidian opens for the time of the run: there is no way there to start it without one. A plugin that goes by the size of the window finds a small one where there is no screen. For such a plugin, `OWR_SCREEN=made` gives Obsidian a screen of 1440 by 900 that is made for the run, which needs `Xvfb` to be installed. `--show`, on a computer with a screen, shows the window as it is.
+**The window.** On Linux there is no window, and nothing has to be installed for one. On macOS the window of Obsidian opens for the time of the run: there is no way there to start it without one. A plugin that goes by the size of the window finds a small one where there is no screen. For such a plugin, `OWPR_SCREEN=made` gives Obsidian a screen of 1440 by 900 that is made for the run, which needs `Xvfb` to be installed. `--show`, on a computer with a screen, shows the window as it is.
 
 ## On GitHub Actions
 
@@ -290,7 +290,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: somebodil/owr@main
+      - uses: somebodil/ow-plugin-runner@main
         with:
           vault: .
           plugins: owner/repo
@@ -315,7 +315,7 @@ The outputs are `result`, what the run gave back as JSON, and `obsidian-version`
 ## From code
 
 ```ts
-import { DEFAULTS, run } from "@somebodil/owr";
+import { DEFAULTS, run } from "ow-plugin-runner";
 
 const result = await run(
   { ...DEFAULTS, vault: "notes", plugins: ["./my-plugin"], commands: ["my-plugin:export"] },
@@ -330,14 +330,14 @@ For each command the result says whether it was done (`ok`), what told the run t
 
 A command needs nothing to be run by this tool. But a command that takes part can say exactly when it is done, give back a result, and be told what the run was given.
 
-While a command runs in the runner, there is `window.owr`. When a person runs the command, it is not there. A plugin written for the runner when it had its first name finds the same as `window.obsidianCmdRunner`.
+While a command runs in the runner, there is `window.owpr`. When a person runs the command, it is not there. A plugin written for the runner when it had its first name finds the same as `window.obsidianCmdRunner`.
 
 ```js
 this.addCommand({
   id: "export",
   name: "Export",
   callback: async () => {
-    const runner = window.owr;
+    const runner = window.owpr;
     runner?.claim(); // before the first await: "I will say when I am done"
     try {
       const out = await this.export(runner?.args ?? {});
@@ -382,7 +382,7 @@ What makes a command good to run with nobody there:
 
 ## Its first name
 
-Up to 0.3.0 this was the package `obsidian-cmd-runner`. With the name, these changed: the package is `@somebodil/owr` (npm keeps names as short as `owr` for itself), and the program is `owr`; Obsidian is kept in `.owr` in your home folder, and `.obsidian-cmd` there can be deleted; the environment names `OWR_CACHE` and `OWR_SCREEN`; and a command finds the runner as `window.owr`, and still as `window.obsidianCmdRunner`. On GitHub Actions, `somebodil/owr` is the action.
+Up to 0.3.0 this was the package `obsidian-cmd-runner`. With the name, these changed: the package is `ow-plugin-runner`, and the program is `owpr`; Obsidian is kept in `.owpr` in your home folder, and `.obsidian-cmd` there can be deleted; the environment names `OWPR_CACHE` and `OWPR_SCREEN`; and a command finds the runner as `window.owpr`, and still as `window.obsidianCmdRunner`. On GitHub Actions, `somebodil/ow-plugin-runner` is the action.
 
 ## Development
 

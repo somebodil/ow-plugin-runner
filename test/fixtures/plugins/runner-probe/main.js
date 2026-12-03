@@ -1,4 +1,4 @@
-// A plugin for the tests of owr: commands that end in each way a command can.
+// A plugin for the tests of owpr: commands that end in each way a command can.
 const { Modal, Notice, Plugin } = require("obsidian");
 const timers = require("timers");
 const zlib = require("zlib");
@@ -15,7 +15,7 @@ module.exports = class RunnerProbe extends Plugin {
       id: "report",
       name: "Report",
       callback: async () => {
-        const runner = window.owr;
+        const runner = window.owpr;
         runner?.claim();
         try {
           await new Promise((resolve) => setTimeout(resolve, 200));
@@ -45,7 +45,7 @@ module.exports = class RunnerProbe extends Plugin {
       id: "hang",
       name: "Hang",
       callback: () => {
-        const runner = window.owr;
+        const runner = window.owpr;
         runner?.claim();
         runner?.log("hanging");
       },

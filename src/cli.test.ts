@@ -14,7 +14,7 @@ const sleep = (millis: number): Promise<void> => new Promise((resolve) => setTim
 describe("main", () => {
   it("says the version of the package", async () => {
     const known = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
-    const child = spawn(process.execPath, [fileURLToPath(new URL("../bin/owr.js", import.meta.url)), "--version"], { stdio: ["ignore", "pipe", "inherit"] });
+    const child = spawn(process.execPath, [fileURLToPath(new URL("../bin/owpr.js", import.meta.url)), "--version"], { stdio: ["ignore", "pipe", "inherit"] });
     let said = "";
     child.stdout.on("data", (chunk: Buffer) => {
       said += chunk.toString();
@@ -25,7 +25,7 @@ describe("main", () => {
   });
 
   it("puts the vault back when it is told to stop a second time while it tidies up", { timeout: 120_000 }, async () => {
-    const work = await mkdtemp(join(tmpdir(), "owr-test-"));
+    const work = await mkdtemp(join(tmpdir(), "owpr-test-"));
     try {
       const vault = join(work, "vault");
       const plugin = join(work, "plugin");

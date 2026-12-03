@@ -1,16 +1,16 @@
 {
-  "name": "@somebodil/owr",
+  "name": "ow-plugin-runner",
   "version": "0.4.0",
   "description": "Runs a command of an Obsidian plugin without the window of Obsidian: on a server, or from a script. Unofficial: not made by Obsidian.",
   "license": "MIT",
   "author": "somebodil",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/somebodil/owr.git"
+    "url": "git+https://github.com/somebodil/ow-plugin-runner.git"
   },
-  "homepage": "https://github.com/somebodil/owr#readme",
+  "homepage": "https://github.com/somebodil/ow-plugin-runner#readme",
   "bugs": {
-    "url": "https://github.com/somebodil/owr/issues"
+    "url": "https://github.com/somebodil/ow-plugin-runner/issues"
   },
   "keywords": [
     "obsidian",
@@ -20,12 +20,9 @@
     "github-actions",
     "automation"
   ],
-  "publishConfig": {
-    "access": "public"
-  },
   "type": "module",
   "bin": {
-    "owr": "bin/owr.js"
+    "owpr": "bin/owpr.js"
   },
   "exports": {
     ".": {

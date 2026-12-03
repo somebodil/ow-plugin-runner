@@ -43,7 +43,7 @@ const go = (vault: string, more: Partial<Options>): Promise<RunResult> => run(op
 
 describe("a run in a real Obsidian", { concurrency: false }, () => {
   before(async () => {
-    work = await mkdtemp(join(tmpdir(), "owr-e2e-"));
+    work = await mkdtemp(join(tmpdir(), "owpr-e2e-"));
   });
   after(async () => {
     await rm(work, { recursive: true, force: true });

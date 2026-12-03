@@ -8,12 +8,12 @@ import type { Fetch } from "./releases.ts";
 
 describe("where things are", () => {
   it("keeps Obsidian in one folder of the home folder, or where it is told", () => {
-    assert.equal(defaultCacheDir({ HOME: "/home/me" }), join("/home/me", ".owr"));
+    assert.equal(defaultCacheDir({ HOME: "/home/me" }), join("/home/me", ".owpr"));
     // With no HOME, as on Windows: the home folder the system names
-    assert.equal(defaultCacheDir({}), join(homedir(), ".owr"));
-    assert.equal(defaultCacheDir({ HOME: "" }), join(homedir(), ".owr"));
-    assert.equal(defaultCacheDir({ OWR_CACHE: "/mine", HOME: "/home/me" }), "/mine");
-    assert.equal(defaultCacheDir({ OWR_CACHE: "", HOME: "/home/me" }), join("/home/me", ".owr"));
+    assert.equal(defaultCacheDir({}), join(homedir(), ".owpr"));
+    assert.equal(defaultCacheDir({ HOME: "" }), join(homedir(), ".owpr"));
+    assert.equal(defaultCacheDir({ OWPR_CACHE: "/mine", HOME: "/home/me" }), "/mine");
+    assert.equal(defaultCacheDir({ OWPR_CACHE: "", HOME: "/home/me" }), join("/home/me", ".owpr"));
   });
 
   it("finds the program in what was unpacked, and in an app that is installed", () => {
@@ -31,7 +31,7 @@ describe("resolveVersionKept", () => {
   };
 
   it("asks which version is the newest once, and takes that for ten minutes", async () => {
-    const cache = await mkdtemp(join(tmpdir(), "owr-test-"));
+    const cache = await mkdtemp(join(tmpdir(), "owpr-test-"));
     try {
       const asked = { times: 0 };
       assert.equal(await resolveVersionKept("latest", cache, latestIs("1.15.1", asked), 1_000_000), "1.15.1");
@@ -45,7 +45,7 @@ describe("resolveVersionKept", () => {
   });
 
   it("takes a version that is named as it is, whatever was found before", async () => {
-    const cache = await mkdtemp(join(tmpdir(), "owr-test-"));
+    const cache = await mkdtemp(join(tmpdir(), "owpr-test-"));
     try {
       const asked = { times: 0 };
       await resolveVersionKept("latest", cache, latestIs("1.15.1", asked), 5);

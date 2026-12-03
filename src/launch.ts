@@ -32,13 +32,13 @@ export type Screen =
  *
  * A screen made for the run is there for a plugin that goes by the size of
  * the window, which is small without a screen. It is chosen by hand, with
- * `OWR_SCREEN=made`, and needs `Xvfb`.
+ * `OWPR_SCREEN=made`, and needs `Xvfb`.
  */
 export function chooseScreen(platform: string, env: NodeJS.ProcessEnv, show: boolean): Screen {
   if (platform !== "linux") {
     return "shown";
   }
-  const forced = env.OWR_SCREEN;
+  const forced = env.OWPR_SCREEN;
   if (forced === "shown" || forced === "made" || forced === "none") {
     return forced;
   }

@@ -9,14 +9,14 @@ import { findAsset, normalVersion, resolveVersion, type Fetch } from "./releases
 import { isThere } from "./vault.ts";
 
 /**
- * Where Obsidian is kept between runs: `.owr` in the home folder,
- * on every kind of computer, or the folder `OWR_CACHE` names.
+ * Where Obsidian is kept between runs: `.owpr` in the home folder,
+ * on every kind of computer, or the folder `OWPR_CACHE` names.
  */
 export function defaultCacheDir(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.OWR_CACHE !== undefined && env.OWR_CACHE !== "") {
-    return env.OWR_CACHE;
+  if (env.OWPR_CACHE !== undefined && env.OWPR_CACHE !== "") {
+    return env.OWPR_CACHE;
   }
-  return join(env.HOME !== undefined && env.HOME !== "" ? env.HOME : homedir(), ".owr");
+  return join(env.HOME !== undefined && env.HOME !== "" ? env.HOME : homedir(), ".owpr");
 }
 
 /** The program inside a folder that holds an unpacked Obsidian */
@@ -159,5 +159,5 @@ export async function resolveVersionKept(wanted: string, cacheDir: string, fetch
 
 /** A folder of its own for the things of one run, removed by the caller */
 export function workDir(): Promise<string> {
-  return mkdtemp(join(tmpdir(), "owr-"));
+  return mkdtemp(join(tmpdir(), "owpr-"));
 }

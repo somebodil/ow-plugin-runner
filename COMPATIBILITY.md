@@ -1,8 +1,8 @@
 # Which versions of Obsidian it works with, and how that is kept
 
-owr drives Obsidian in ways Obsidian does not promise to keep. So the promise is made here, and kept by tests:
+owpr drives Obsidian in ways Obsidian does not promise to keep. So the promise is made here, and kept by tests:
 
-**A version of owr works with every Obsidian from the oldest one below to the newest one there is. A change to the runner does not take a version away.**
+**A version of owpr works with every Obsidian from the oldest one below to the newest one there is. A change to the runner does not take a version away.**
 
 ## The versions
 

@@ -8,7 +8,7 @@ import { DEFAULTS, type Options } from "./args.ts";
 import { CALM, EXIT, fileState, isWritten, judgeWork, leftInWords, run, RunError, STALE, whenWritten, within, type Io, type Watch } from "./run.ts";
 import type { Work } from "./session.ts";
 
-const temp = (): Promise<string> => mkdtemp(join(tmpdir(), "owr-test-"));
+const temp = (): Promise<string> => mkdtemp(join(tmpdir(), "owpr-test-"));
 const sleep = (millis: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, millis));
 /** True of the error a run ends with, when it ends with this number */
 const exitIs = (exit: number) => (error: unknown): boolean => error instanceof RunError && error.exit === exit;
@@ -75,7 +75,7 @@ describe("isWritten and whenWritten", () => {
 
   it("looks no longer when nobody waits any more", async () => {
     let waiting = true;
-    const written = whenWritten(join(tmpdir(), "owr-test-never-written"), null, () => waiting);
+    const written = whenWritten(join(tmpdir(), "owpr-test-never-written"), null, () => waiting);
     waiting = false;
     await written;
   });

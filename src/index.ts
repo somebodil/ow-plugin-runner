@@ -1,9 +1,9 @@
 /**
- * owr as a package: the same run the command line does, to
+ * owpr as a package: the same run the command line does, to
  * be called from code.
  *
  * ```ts
- * import { run, DEFAULTS } from "@somebodil/owr";
+ * import { run, DEFAULTS } from "ow-plugin-runner";
  *
  * const result = await run(
  *   { ...DEFAULTS, vault: "notes", plugins: ["./my-plugin"], commands: ["my-plugin:export"] },
