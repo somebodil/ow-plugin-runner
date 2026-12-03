@@ -1,5 +1,5 @@
 {
-  "name": "owr",
+  "name": "@somebodil/owr",
   "version": "0.4.0",
   "description": "Runs a command of an Obsidian plugin without the window of Obsidian: on a server, or from a script. Unofficial: not made by Obsidian.",
   "license": "MIT",
@@ -20,6 +20,9 @@
     "github-actions",
     "automation"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
     "owr": "bin/owr.js"

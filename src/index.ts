@@ -3,7 +3,7 @@
  * be called from code.
  *
  * ```ts
- * import { run, DEFAULTS } from "owr";
+ * import { run, DEFAULTS } from "@somebodil/owr";
  *
  * const result = await run(
  *   { ...DEFAULTS, vault: "notes", plugins: ["./my-plugin"], commands: ["my-plugin:export"] },

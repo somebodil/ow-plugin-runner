@@ -37,7 +37,7 @@ owr is not made by Obsidian, nor endorsed or supported by it. Obsidian is not pa
 You need [Node.js](https://nodejs.org) 22.18 or later, on Linux (x64 or arm64) or macOS. On Linux nothing else: Obsidian runs with no screen at all.
 
 ```sh
-npm install -g owr
+npm install -g @somebodil/owr
 ```
 
 The first run fetches Obsidian (about 130 MB on Linux, 230 MB on macOS) and keeps it for later runs.
@@ -315,7 +315,7 @@ The outputs are `result`, what the run gave back as JSON, and `obsidian-version`
 ## From code
 
 ```ts
-import { DEFAULTS, run } from "owr";
+import { DEFAULTS, run } from "@somebodil/owr";
 
 const result = await run(
   { ...DEFAULTS, vault: "notes", plugins: ["./my-plugin"], commands: ["my-plugin:export"] },
@@ -382,7 +382,7 @@ What makes a command good to run with nobody there:
 
 ## Its first name
 
-Up to 0.3.0 this was the package `obsidian-cmd-runner`. With the name, these changed: the program is `owr`; Obsidian is kept in `.owr` in your home folder, and `.obsidian-cmd` there can be deleted; the environment names `OWR_CACHE` and `OWR_SCREEN`; and a command finds the runner as `window.owr`, and still as `window.obsidianCmdRunner`. On GitHub Actions, `somebodil/owr` is the action.
+Up to 0.3.0 this was the package `obsidian-cmd-runner`. With the name, these changed: the package is `@somebodil/owr` (npm keeps names as short as `owr` for itself), and the program is `owr`; Obsidian is kept in `.owr` in your home folder, and `.obsidian-cmd` there can be deleted; the environment names `OWR_CACHE` and `OWR_SCREEN`; and a command finds the runner as `window.owr`, and still as `window.obsidianCmdRunner`. On GitHub Actions, `somebodil/owr` is the action.
 
 ## Development
 
