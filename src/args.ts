@@ -165,6 +165,13 @@ export function parseArgs(argv: readonly string[], readJson: (path: string) => u
       }
       return given;
     };
+    /** A switch is on when it is given: a value after it would be read as off, as in --trust=false, and is not taken */
+    const on = (): true => {
+      if (equals !== -1) {
+        throw new Error(`${name} takes no value: write ${name} to turn it on, or leave it out.`);
+      }
+      return true;
+    };
     try {
       switch (name) {
         case "--help":
@@ -205,7 +212,7 @@ export function parseArgs(argv: readonly string[], readJson: (path: string) => u
         case "--wait":
           throw new Error(`${name} was taken away in owpr 0.5.0: a plugin is run by a function it puts on the window, named with --run <plugin> <function>. See --help.`);
         case "--trust":
-          options.trust = true;
+          options.trust = on();
           break;
         case "--settings": {
           const pair = need();
@@ -251,10 +258,10 @@ export function parseArgs(argv: readonly string[], readJson: (path: string) => u
           break;
         }
         case "--no-vault-plugins":
-          options.vaultPlugins = false;
+          options.vaultPlugins = !on();
           break;
         case "--keep":
-          options.keep = true;
+          options.keep = on();
           break;
         case "--cache-dir":
           options.cacheDir = need();
@@ -263,13 +270,13 @@ export function parseArgs(argv: readonly string[], readJson: (path: string) => u
           options.githubToken = need();
           break;
         case "--json":
-          options.json = true;
+          options.json = on();
           break;
         case "--verbose":
-          options.verbose = true;
+          options.verbose = on();
           break;
         case "--show":
-          options.show = true;
+          options.show = on();
           break;
         default:
           throw new Error(`"${flag}" is not an option. See --help.`);

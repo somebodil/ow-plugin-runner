@@ -45,6 +45,27 @@ describe("keepSettings and restoreSettings", () => {
     }
   });
 
+  it("puts back a file that the run took away, also with its folder", async () => {
+    const vault = await temp();
+    try {
+      const folder = join(vault, ".obsidian");
+      await mkdir(folder);
+      await writeFile(join(folder, "app.json"), "mine");
+      await writeFile(join(folder, "hotkeys.json"), "keys");
+      const kept = await keepSettings(vault);
+      await rm(join(folder, "hotkeys.json"));
+      await restoreSettings(kept);
+      assert.deepEqual((await readdir(folder)).sort(), ["app.json", "hotkeys.json"]);
+      assert.equal(await readFile(join(folder, "hotkeys.json"), "utf8"), "keys");
+      await rm(folder, { recursive: true });
+      await restoreSettings(kept);
+      assert.equal(await readFile(join(folder, "app.json"), "utf8"), "mine");
+      assert.equal(await readFile(join(folder, "hotkeys.json"), "utf8"), "keys");
+    } finally {
+      await rm(vault, { recursive: true, force: true });
+    }
+  });
+
   it("takes away a settings folder that was not there before, when the run has left nothing in it", async () => {
     const vault = await temp();
     try {

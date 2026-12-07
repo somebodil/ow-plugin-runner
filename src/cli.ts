@@ -32,19 +32,7 @@ export async function main(argv: readonly string[]): Promise<number> {
         return EXIT.usage;
       }
     case "install":
-      try {
-        const version = await resolveVersion(parsed.options.obsidianVersion, fetch);
-        if (compareVersions(version, OLDEST) < 0) {
-          say(`owpr runs Obsidian ${OLDEST} or newer, which brings the command line owpr talks to it through. ${version} is older.`);
-          return EXIT.usage;
-        }
-        const installed = await installObsidian(version, parsed.options.cacheDir ?? defaultCacheDir(), fetch, say);
-        process.stdout.write(installed.program + "\n");
-        return EXIT.ok;
-      } catch (error) {
-        say(error instanceof Error ? error.message : String(error));
-        return EXIT.obsidian;
-      }
+      return install(parsed.options.obsidianVersion, parsed.options.cacheDir ?? defaultCacheDir(), say);
     case "run":
       break;
   }
@@ -88,6 +76,50 @@ export async function main(argv: readonly string[]): Promise<number> {
   } catch (error) {
     say(error instanceof Error ? error.message : String(error));
     return error instanceof RunError ? error.exit : EXIT.failed;
+  } finally {
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+  }
+}
+
+/**
+ * Fetches a version of Obsidian into the cache, as a run does, and ends with
+ * the same numbers: 2 for a version there is none of, 3 when it cannot be
+ * fetched. Ctrl+C lets go of what is being fetched, and what was fetched so
+ * far is taken away.
+ */
+async function install(wanted: string, cacheDir: string, say: (text: string) => void): Promise<number> {
+  const fetching = new AbortController();
+  const onSignal = (): void => fetching.abort();
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
+  const fetcher: typeof fetch = (from, init) => fetch(from, { ...init, signal: fetching.signal });
+  const tell = (error: unknown, exit: number): number => {
+    if (fetching.signal.aborted) {
+      say("The install was stopped.");
+      return EXIT.stopped;
+    }
+    say(error instanceof Error ? error.message : String(error));
+    return exit;
+  };
+  try {
+    let version: string;
+    try {
+      version = await resolveVersion(wanted, fetcher);
+    } catch (error) {
+      return tell(error, EXIT.usage);
+    }
+    if (compareVersions(version, OLDEST) < 0) {
+      say(`owpr runs Obsidian ${OLDEST} or newer, which brings the command line owpr talks to it through. ${version} is older.`);
+      return EXIT.usage;
+    }
+    try {
+      const installed = await installObsidian(version, cacheDir, fetcher, say);
+      process.stdout.write(installed.program + "\n");
+      return EXIT.ok;
+    } catch (error) {
+      return tell(error, EXIT.obsidian);
+    }
   } finally {
     process.off("SIGINT", onSignal);
     process.off("SIGTERM", onSignal);

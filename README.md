@@ -111,12 +111,16 @@ A plugin that is not here can be run as soon as it offers a function. Show its a
 | `--verbose` | Print what Obsidian writes, what its page writes to its console, each question to its command line, and how long each part took. |
 | `--show` | On Linux, on a computer with a screen, show the window. |
 
+An option without a value is on when it is given. A value after it, as in `--trust=false`, is not taken: the run ends with 2.
+
 Other things it can do:
 
 ```sh
 owpr install --obsidian-version 1.14.5   # only fetch Obsidian
 owpr resolve-version                     # print the version that would be used
 ```
+
+`owpr install` ends with the numbers a run ends with: 2 for a version there is none of, 3 when Obsidian cannot be fetched, and 130 when it is stopped, which leaves nothing half fetched behind.
 
 ### Naming a plugin
 

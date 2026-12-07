@@ -71,6 +71,9 @@ describe("parseArgs", () => {
     for (const gone of ["--plugin", "--command", "--eval", "--wait"]) {
       assert.match(message([gone, "x"]), /taken away in owpr 0\.5\.0: .*--run <plugin> <function>/, gone);
     }
+    for (const named of ["--trust", "--no-vault-plugins", "--keep", "--json", "--verbose", "--show"]) {
+      assert.match(message([`${named}=false`]), new RegExp(`^${named} takes no value`), named);
+    }
     assert.match(message(["--args-file", "x.json"], () => [1, 2]), /has to hold an object/);
     assert.match(
       message(["--args-file", "x.json"], () => {

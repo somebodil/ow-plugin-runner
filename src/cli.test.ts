@@ -23,6 +23,25 @@ describe("main", () => {
     assert.equal(said, known.version + "\n");
   });
 
+  it("ends an install of a version there is none of as a run of it ends: with 2", async () => {
+    const work = await mkdtemp(join(tmpdir(), "owpr-test-"));
+    try {
+      const child = spawn(process.execPath, [fileURLToPath(new URL("../bin/owpr.js", import.meta.url)), "install", "--obsidian-version", "nope", "--cache-dir", work], {
+        stdio: ["ignore", "ignore", "pipe"],
+      });
+      let said = "";
+      child.stderr.on("data", (chunk: Buffer) => {
+        said += chunk.toString();
+      });
+      const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
+      assert.equal(code, EXIT.usage);
+      assert.match(said, /"nope" is not a version of Obsidian/);
+      assert.deepEqual(await readdir(work), []);
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  });
+
   it("puts the vault back when it is told to stop a second time while it tidies up", { timeout: 120_000 }, async () => {
     const work = await mkdtemp(join(tmpdir(), "owpr-test-"));
     try {

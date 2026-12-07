@@ -139,23 +139,35 @@ export function start(command: string, args: string[], env: NodeJS.ProcessEnv = 
   // A group of its own, so that the helpers of the browser end with it
   const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], detached: true, env });
   let said = "";
-  let partial = "";
   let ended: string | null = null;
   let told: (why: string) => void = () => undefined;
   const ending = new Promise<string>((resolve) => {
     told = resolve;
   });
-  const take = (text: string): void => {
-    said = (said + text).slice(-8000);
-    const lines = (partial + text).split("\n");
-    partial = lines.pop() ?? "";
-    lines.filter((one) => one.trim() !== "").forEach(line);
+  /**
+   * Reads one output in lines. Each output keeps its own part of a line, so
+   * that half a line of one does not run into the other, and its last line
+   * is passed on also without an end of line after it.
+   */
+  const read = (output: NodeJS.ReadableStream): void => {
+    let partial = "";
+    // As text, so that a letter that comes in two pieces is read whole
+    output.setEncoding("utf8");
+    output.on("data", (text: string) => {
+      said = (said + text).slice(-8000);
+      const lines = (partial + text).split("\n");
+      partial = lines.pop() ?? "";
+      lines.filter((one) => one.trim() !== "").forEach(line);
+    });
+    output.on("end", () => {
+      if (partial.trim() !== "") {
+        line(partial);
+      }
+      partial = "";
+    });
   };
-  // Read as text by each output, so that a letter that comes in two pieces is read whole
-  child.stdout.setEncoding("utf8");
-  child.stderr.setEncoding("utf8");
-  child.stdout.on("data", take);
-  child.stderr.on("data", take);
+  read(child.stdout);
+  read(child.stderr);
   child.on("error", (error) => {
     ended = `It could not be started: ${error.message}`;
     told(ended);

@@ -55,23 +55,34 @@ export async function keepSettings(vault: string, configDir = ".obsidian"): Prom
 
 /**
  * Puts the settings folder back as it was kept: a file that was changed gets
- * its old content, a file that is new is removed, and a folder that was not
- * there is removed when nothing is left in it.
+ * its old content, a file that was taken away comes back, a file that is new
+ * is removed, and a folder that was not there is removed when nothing is
+ * left in it.
  */
 export async function restoreSettings(kept: Kept): Promise<void> {
   if (!(await isThere(kept.folder))) {
-    return;
+    if (!kept.hadFolder) {
+      return;
+    }
+    await mkdir(kept.folder, { recursive: true });
   }
+  const found = new Set<string>();
   for (const entry of await readdir(kept.folder, { withFileTypes: true })) {
     if (!entry.isFile()) {
       continue;
     }
+    found.add(entry.name);
     const path = join(kept.folder, entry.name);
     const before = kept.files.get(entry.name);
     if (before === undefined) {
       await rm(path, { force: true });
     } else if (!before.equals(await readFile(path))) {
       await writeFile(path, before);
+    }
+  }
+  for (const [name, before] of kept.files) {
+    if (!found.has(name)) {
+      await writeFile(join(kept.folder, name), before);
     }
   }
   // Only what is empty goes: a folder that holds something of the user's stays

@@ -65,4 +65,16 @@ describe("start", () => {
     assert.deepEqual(lines, ["one", "€ two"]);
     assert.equal(running.wrote(), "one\n€ two");
   });
+
+  it("keeps the lines of its two outputs apart, and passes on a last line without an end", async () => {
+    const lines: string[] = [];
+    // Half a line on one output, a whole one on the other, then the rest of the first, and a last line with no end
+    const running = start("/bin/sh", ["-c", "printf 'out '; sleep 0.1; printf 'err\\n' >&2; sleep 0.1; printf 'line\\nlast'"], process.env, (line) => lines.push(line));
+    await running.ending;
+    const end = Date.now() + 3000;
+    while (lines.length < 3 && Date.now() < end) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.deepEqual(lines, ["err", "out line", "last"]);
+  });
 });
