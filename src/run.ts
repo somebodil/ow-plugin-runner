@@ -1,12 +1,13 @@
+import { randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
-import { readFile, rm, stat, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { basename, join, resolve } from "node:path";
 import type { Options } from "./args.ts";
-import { connect, PageClosed, PageReloaded, type Page } from "./cdp.ts";
-import { defaultCacheDir, installObsidian, programOfApp, resolveVersionKept, workDir } from "./install.ts";
-import { chooseScreen, freePort, makeScreen, start, startArgs, type Running } from "./launch.ts";
+import { cliOf, defaultCacheDir, installObsidian, programOfApp, resolveVersionKept, workDir } from "./install.ts";
+import { chooseScreen, makeScreen, readLine, start, startArgs, type Running } from "./launch.ts";
+import { ask, callCode, errorIn, hasCode, identityOf, newSocket, readReply, sameIdentity, socketPlaces, versionIn, type Answer, type Identity } from "./obsidian-cli.ts";
 import { parsePlugin, placePlugin, removePlaced, type Placed, type PluginSource } from "./plugins.ts";
-import { dropUnkept, offerRunner, runCode, startCommand, stopFollowing, windowLeftOpen, turnOn, whenDone, whenIndexed, whenReady, workLeft, type Outcome, type Work } from "./session.ts";
+import { compareVersions, OLDEST } from "./releases.ts";
 import { keepSettings, prepareProfile, restoreSettings, type Kept } from "./vault.ts";
 
 /** How a run can end. The number is what the program ends with. */
@@ -20,18 +21,13 @@ export class RunError extends Error {
   }
 }
 
-export interface CommandResult {
-  /** The id of the command, or `eval` for a file of JavaScript */
-  command: string;
+export interface CallResult {
+  /** The id of the plugin */
+  plugin: string;
+  /** The name of the function on the window */
+  fn: string;
   ok: boolean;
-  /** True when the command said itself when it was done */
-  claimed: boolean;
-  /**
-   * What told the run that the command had ended: the command itself
-   * (`said`), its work coming to an end (`work`), a file (`file`), or
-   * nothing, where the run did not wait (`none`)
-   */
-  ended: "said" | "work" | "file" | "none";
+  /** What the function gave back, as JSON gives it; null for nothing */
   result: unknown;
   error: string | null;
   millis: number;
@@ -41,10 +37,11 @@ export interface RunResult {
   ok: boolean;
   /** The version of Obsidian that ran */
   obsidian: string;
+  /** The name of the vault: its folder */
   vault: string;
-  /** The plugins that were on */
+  /** The plugins that were turned on for the run */
   plugins: string[];
-  commands: CommandResult[];
+  calls: CallResult[];
   /** How long each part took, in milliseconds */
   timings: Record<string, number>;
 }
@@ -52,8 +49,8 @@ export interface RunResult {
 export interface Io {
   /** A line for the one who watches */
   say(text: string): void;
-  /** A line Obsidian wrote to its console */
-  console(kind: string, text: string): void;
+  /** A line Obsidian wrote */
+  obsidian(text: string): void;
   fetch: typeof fetch;
   env: NodeJS.ProcessEnv;
 }
@@ -67,154 +64,49 @@ const endWith =
 
 const isFolder = (path: string): boolean => existsSync(path) && statSync(path).isDirectory();
 
-/**
- * Gives work a time to be done in, and gives it up when Obsidian is closed.
- *
- * @param exit what the run ends with when the time is over: a command that takes too long is not an Obsidian that does not start
- */
-export function within<T>(work: Promise<T>, millis: number, what: string, page: Page | null, running: Pick<Running, "ended">, exit: number = EXIT.timeout): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new RunError(`${what} took longer than ${String(Math.round(millis / 1000))} seconds.`, exit)), millis);
-  });
-  const gone = (page?.closed ?? new Promise<never>(() => undefined)).then(() => {
-    throw new RunError(`Obsidian was closed while ${what.charAt(0).toLowerCase() + what.slice(1)} ran. ${running.ended() ?? ""}`.trim(), EXIT.obsidian);
-  });
-  return Promise.race([work, late, gone]).finally(() => clearTimeout(timer));
-}
+const sleep = (millis: number): Promise<void> => new Promise((done) => setTimeout(done, millis));
 
-/** What is noted of a file before a command, to see later that the command has written it. Null when the file is not there. */
-export type FileState = { mtime: number; size: number } | null;
-
-export const fileState = (path: string): Promise<FileState> =>
-  stat(path).then(
-    (found) => ({ mtime: found.mtimeMs, size: found.size }),
-    () => null,
-  );
-
-/** True when a file is there and is not the file that was there before: one that an earlier run has left does not count */
-export const isWritten = (before: FileState, now: FileState): boolean => now !== null && (before === null || now.mtime !== before.mtime || now.size !== before.size);
+const seconds = (millis: number): string => String(Math.round(millis / 1000));
 
 /**
- * Waits until a file is written. It is looked at ten times a second, and
- * only as long as somebody waits: looking on after a command was given up
- * would keep the program from ending.
- */
-export async function whenWritten(file: string, before: FileState, waited: () => boolean): Promise<void> {
-  while (waited() && !isWritten(before, await fileState(file))) {
-    await new Promise((done) => setTimeout(done, 100));
-  }
-}
-
-/** For how long nothing of the work of a command may go on before the command is said to have ended, in milliseconds */
-export const CALM = 150;
-/** After how long with nothing left but promises the browser is asked to take away those that nothing can reach */
-export const STALE = 250;
-/** How long the browser is given between two such askings */
-const BETWEEN_COLLECTIONS = 400;
-
-/** What is kept between two looks at the work of a command */
-export interface Watch {
-  /** `Work.moves` at the last look */
-  moves: number;
-  /** Since when nothing has gone on */
-  since: number;
-  /** When the browser was last asked to take away what nothing can reach */
-  collected: number;
-}
-
-/**
- * Says what a look at the work of a command means.
+ * Tries until something comes of it, or the time is over.
  *
- * A command has ended when nothing of its work is left, nothing is being
- * asked of the system, and it has stayed so for a moment: between two steps
- * of a command there can be an instant with nothing open.
- *
- * Promises that stay open with nothing else going on are either waiting for
- * something the run cannot see, or nothing can keep them any more. The
- * browser is asked to take the second kind away (`collect`), and the first
- * kind is waited for: a command that waits for a click in a window is not
- * done, and a run with nobody to click ends when its time is over.
+ * @param attempt gives null when it is to be tried again
+ * @param late the words the run ends with when the time is over
  */
-export function judgeWork(left: Work, watch: Watch, now: number): "ended" | "failed" | "collect" | "wait" {
-  if (left.failed !== null) {
-    return "failed";
-  }
-  if (left.said) {
-    return "ended";
-  }
-  if (left.moves !== watch.moves || left.going > 0) {
-    watch.moves = left.moves;
-    watch.since = now;
-    return "wait";
-  }
-  const still = now - watch.since;
-  if (left.promise + left.timer + left.frame + left.system === 0) {
-    return still >= CALM ? "ended" : "wait";
-  }
-  if (left.timer + left.frame + left.system === 0 && still >= STALE && now - watch.collected >= BETWEEN_COLLECTIONS) {
-    watch.collected = now;
-    return "collect";
-  }
-  return "wait";
-}
-
-/** What is left of the work of a command, in words: for the one whose run ended because it took too long */
-export function leftInWords(left: Work): string {
-  const count = (many: number, one: string, more: string): string | null => (many === 0 ? null : `${String(many)} ${many === 1 ? one : more}`);
-  const parts = [
-    count(left.promise, "promise", "promises"),
-    count(left.timer, "timer", "timers"),
-    count(left.frame, "call before the next drawing", "calls before the next drawing"),
-    count(left.system, "request to the system", "requests to the system"),
-  ].filter((part) => part !== null);
-  const what = parts.length === 0 ? "nothing that is followed" : parts.join(", ");
-  return left.started.length === 0 ? what : `${what}. Started at: ${left.started.join("; ")}`;
-}
-
-/**
- * Waits until the work of a command has ended, for a command that does not
- * say so itself. Looked at forty times a second, and only as long as
- * somebody waits.
- *
- * @param seen told what was left at each look
- */
-async function whenWorkEnds(page: Page, waited: () => boolean, seen: (left: Work) => void): Promise<Outcome> {
-  const watch: Watch = { moves: -1, since: Date.now(), collected: 0 };
-  while (waited()) {
-    const left = await workLeft(page);
-    if (left === null) {
-      break;
+async function until<T>(limit: number, every: number, attempt: () => Promise<T | null>, late: () => RunError): Promise<T> {
+  const end = Date.now() + limit;
+  for (;;) {
+    const got = await attempt();
+    if (got !== null) {
+      return got;
     }
-    seen(left);
-    const verdict = judgeWork(left, watch, Date.now());
-    if (verdict === "failed") {
-      return { ok: false, result: null, error: left.failed };
+    if (Date.now() >= end) {
+      throw late();
     }
-    if (verdict === "ended") {
-      // A command that said itself that it is done, later than it should have: what it said counts
-      return left.said ? whenDone(page) : { ok: true, result: null, error: null };
-    }
-    if (verdict === "collect") {
-      await dropUnkept(page);
-    }
-    await new Promise((done) => setTimeout(done, 25));
+    await sleep(every);
   }
-  return { ok: true, result: null, error: null };
 }
 
 /** The file in which a vault keeps the plugins it has turned on */
 const ENABLED_PLUGINS = "community-plugins.json";
-/** Before a line that a command writes for the one who watches the run: see `RunnerInPage.log` */
-const SAID_BY_COMMAND = "[runner] ";
 
-/** How long Obsidian may take to open the vault, before any command */
+/** How long Obsidian may take to start and open the vault */
 const START_LIMIT = 120_000;
+/** How long a plugin may take to put up its function once it is turned on */
+const FUNCTION_LIMIT = 60_000;
+/** How long one short question to the command line may take: it is asked again after that */
+const SHORT = 10_000;
 
 /**
- * Runs commands in a vault, in an Obsidian that is started for it and ended
- * after it. The vault is left as it was found, apart from what the commands
- * themselves do to it.
+ * Calls functions of plugins in a vault, in an Obsidian that is started for
+ * it and ended after it. The vault is left as it was found, apart from what
+ * the functions themselves do to it.
+ *
+ * Obsidian is asked everything through its own command line, and nothing
+ * else of it is used: whether it is ready (`version`), which vault it has
+ * open (`vault`), that the vault is trusted (`plugins:restrict off`), that a
+ * plugin is turned on (`plugin:enable`), and the call itself (`eval`).
  *
  * @param stop resolves when the run is to be given up, as on Ctrl+C: what was put into the vault is still taken away
  */
@@ -230,10 +122,20 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
     }
   };
 
+  if (process.platform === "win32") {
+    throw new RunError("owpr runs on macOS and Linux.", EXIT.usage);
+  }
   // Told nothing, nothing is run
-  if (options.commands.length === 0 && options.evalFile === null && options.evalCode === null) {
+  if (options.runs.length === 0) {
+    throw new RunError("Nothing to run: name a plugin and its function with --run <plugin> <function>. See --help.", EXIT.usage);
+  }
+  if (!options.trust) {
     throw new RunError(
-      'Nothing to run: name a command with --command, or a file of JavaScript with --eval. "owpr commands" lists the commands there are.',
+      [
+        "Obsidian runs no plugin in a vault until it is told that the vault is trusted (restricted mode). A run tells it so, as",
+        '"Trust author and enable plugins" does in Obsidian: the plugins of the run and those the vault has turned on run with',
+        "everything Obsidian can do. Say that you trust them with --trust.",
+      ].join(" "),
       EXIT.usage,
     );
   }
@@ -241,15 +143,11 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
   if (!isFolder(vault)) {
     throw new RunError(`"${options.vault}" is not a folder: --vault names the folder of a vault.`, EXIT.usage);
   }
+  const realVault = await realpath(vault);
 
-  const commands = [...options.commands];
-  const args = { ...options.args };
+  const args = Object.keys(options.args).length === 0 ? null : { ...options.args };
   const configDir = ".obsidian";
   const pluginsDir = join(vault, configDir, "plugins");
-  const code = options.evalCode ?? (options.evalFile === null ? null : await readFile(resolve(options.evalFile), "utf8").catch(() => null));
-  if (options.evalFile !== null && code === null) {
-    throw new RunError(`"${options.evalFile}" could not be read.`, EXIT.usage);
-  }
   const sourceOf = (spec: string): PluginSource => {
     try {
       return parsePlugin(spec, isFolder);
@@ -257,31 +155,36 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
       return endWith(EXIT.usage)(error);
     }
   };
-  const sources = options.plugins.map(sourceOf);
+  // A plugin that is named for more than one function is put in once
+  const specs = [...new Set(options.runs.map((one) => one.plugin))];
+  const sources = new Map(specs.map((spec) => [spec, sourceOf(spec)]));
 
   let kept: Kept | null = null;
   const placed: Placed[] = [];
+  /** The id of the plugin each spec named */
+  const ids = new Map<string, string>();
   /** The settings files of plugins that were written over for the run, with what they held, or null for none */
   const own: { file: string; before: string | null }[] = [];
   let profile: string | null = null;
   let running: Running | null = null;
   let made: { display: string; stop(): void } | null = null;
-  let page: Page | null = null;
-  // A run that is given up: what is being fetched is let go, and Obsidian is ended when it runs. All that
+  // A run that is given up: what is being fetched or asked is let go, and Obsidian is ended when it runs. All that
   // follows is inside `try`, so that the run ends as a stopped one whatever it was doing.
   let stopped = false;
   const givenUp = (): RunError => new RunError("The run was stopped.", EXIT.stopped);
   const fetching = new AbortController();
+  /** Ends a question to the command line that is under way: when the run is given up, or Obsidian has ended */
+  const asking = new AbortController();
   void stop.then(() => {
     stopped = true;
     fetching.abort();
-    page?.close();
+    asking.abort();
     void running?.stop();
   });
   const fetcher: typeof fetch = (from, init) => io.fetch(from, { ...init, signal: fetching.signal });
 
   try {
-    // The program of Obsidian
+    // The program of Obsidian, and its command line next to it
     let program: string;
     if (options.obsidianApp !== null) {
       program = programOfApp(resolve(options.obsidianApp));
@@ -291,9 +194,19 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
     } else {
       const cache = options.cacheDir ?? defaultCacheDir(io.env);
       const version = await lap("resolve", () => resolveVersionKept(options.obsidianVersion, cache, fetcher)).catch(endWith(EXIT.usage));
+      if (compareVersions(version, OLDEST) < 0) {
+        throw new RunError(`owpr runs Obsidian ${OLDEST} or newer, which brings the command line owpr talks to it through. ${version} is older.`, EXIT.usage);
+      }
       const installed = await lap("fetch", () => installObsidian(version, cache, fetcher, io.say)).catch(endWith(EXIT.obsidian));
       program = installed.program;
       io.say(`Obsidian ${version}${installed.fromCache ? " (kept from before)" : ""}`);
+    }
+    const cli = cliOf(program);
+    if (!existsSync(cli)) {
+      throw new RunError(
+        `This Obsidian has no command line next to its program (${cli}). owpr talks to Obsidian through it, which its installer brings from version ${OLDEST} on: install a newer Obsidian.`,
+        EXIT.usage,
+      );
     }
 
     kept = await keepSettings(vault, configDir);
@@ -302,22 +215,20 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
       await writeFile(join(kept.folder, ENABLED_PLUGINS), "[]");
     }
     const token = options.githubToken ?? io.env.GITHUB_TOKEN ?? io.env.GH_TOKEN ?? null;
-    const place = async (source: PluginSource): Promise<void> => {
-      const one = await placePlugin(source, pluginsDir, process.cwd(), fetcher, token === "" ? null : token).catch(endWith(EXIT.usage));
-      placed.push(one);
-      if (!one.placed) {
-        io.say(`The vault has the plugin ${one.id} already: that one is used.`);
-      }
-    };
     await lap("plugins", async () => {
-      for (const source of sources) {
-        await place(source);
+      for (const [spec, source] of sources) {
+        const one = await placePlugin(source, pluginsDir, process.cwd(), fetcher, token === "" ? null : token).catch(endWith(EXIT.usage));
+        placed.push(one);
+        ids.set(spec, one.id);
+        if (!one.placed) {
+          io.say(`The vault has the plugin ${one.id} already: that one is used.`);
+        }
       }
       // The settings a plugin is given for the run: its own, when it has some, are put back after it
       for (const [id, from] of Object.entries(options.settings)) {
         const folder = join(pluginsDir, id);
         if (!isFolder(folder)) {
-          throw new RunError(`--settings names the plugin "${id}", which is not in the vault and was not named with --plugin.`, EXIT.usage);
+          throw new RunError(`--settings names the plugin "${id}", which is not in the vault and was not named with --run.`, EXIT.usage);
         }
         const given = await readFile(resolve(from), "utf8").catch(() => "");
         try {
@@ -330,157 +241,188 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
         await writeFile(file, given);
       }
     });
+    const calls = options.runs.map((one) => ({ plugin: ids.get(one.plugin) ?? one.plugin, fn: one.fn }));
 
     profile = await workDir();
-    await prepareProfile(profile, vault, Date.now());
-    const port = await freePort();
+    await prepareProfile(profile, realVault, Date.now());
     const screen = chooseScreen(process.platform, io.env, options.show);
     if (screen === "made") {
       made = await lap("start", () => makeScreen()).catch(endWith(EXIT.obsidian));
     }
+    const env = made === null ? io.env : { ...io.env, DISPLAY: made.display };
+    // What lies where Obsidian listens for its command line before it starts: what is there after it, and was not, is the run's
+    const places = socketPlaces(env);
+    const before: Identity[] = await Promise.all(places.map(identityOf));
     // Given up before this point, there is no Obsidian to end: it is not started
     if (stopped) {
       throw givenUp();
     }
-    running = start(program, startArgs(profile, port, screen), made === null ? io.env : { ...io.env, DISPLAY: made.display });
-    const live = running;
-
-    page = await lap("start", () => connect(port, START_LIMIT, () => live.ended())).catch(endWith(EXIT.obsidian));
-    const open = page;
-    // What a command says to the one who watches is passed on as that; the rest is the console of Obsidian
-    open.onConsole((kind, text) => {
-      if (text.startsWith(SAID_BY_COMMAND)) {
-        io.say(text.slice(SAID_BY_COMMAND.length));
-      } else {
-        io.console(kind, text);
+    running = start(program, startArgs(profile, screen, process.platform, options.verbose), env, (line) => {
+      const worth = readLine(line);
+      if (worth !== null) {
+        io.obsidian(worth);
       }
     });
-    const wanted = [...new Set([...placed.map((plugin) => plugin.id), ...commands.map((id) => id.split(":")[0] ?? "").filter((id) => isFolder(join(pluginsDir, id)))])];
-    // Obsidian loads its page anew at times while it starts. What was done in the page is gone then,
-    // and is done again: each of these steps can be done twice.
-    const prepare = async (): Promise<{ ready: Awaited<ReturnType<typeof whenReady>>; turned: Awaited<ReturnType<typeof turnOn>> }> => {
-      for (let attempt = 1; ; attempt++) {
-        try {
-          const ready = await lap("open", () => within(whenReady(open), START_LIMIT, "Opening the vault", open, live, EXIT.obsidian));
-          const turned = await lap("plugins", () => within(turnOn(open, wanted), START_LIMIT, "Turning the plugins on", open, live, EXIT.obsidian));
-          await lap("index", () => within(whenIndexed(open), START_LIMIT, "Reading the notes", open, live, EXIT.obsidian));
-          return { ready, turned };
-        } catch (error) {
-          if (!(error instanceof PageReloaded) || attempt === 5) {
-            throw error;
+    const live = running;
+    void live.ending.then(() => asking.abort());
+
+    const socket = await lap("start", () =>
+      until(
+        START_LIMIT,
+        100,
+        async () => {
+          const ended = live.ended();
+          if (ended !== null) {
+            throw new RunError(`Obsidian did not start. ${ended}`, EXIT.obsidian);
           }
-        }
-      }
-    };
-    const { ready, turned } = await prepare();
-    if (turned.failed.length > 0) {
-      throw new RunError(turned.failed.map((one) => `The plugin ${one.id} could not be turned on. ${one.why}`).join("\n"), EXIT.failed);
+          return newSocket(places, before);
+        },
+        () =>
+          new RunError(
+            `Obsidian did not open its command line within ${seconds(START_LIMIT)} seconds: it was looked for at ${places.join(" and ")}.${live.wrote() === "" ? "" : " Obsidian wrote: " + live.wrote()}`,
+            EXIT.obsidian,
+          ),
+      ),
+    );
+    if ((before[places.indexOf(socket.place)] ?? null) !== null) {
+      io.say(`An Obsidian listened for its command line at ${socket.place} before this run, which took that over. An Obsidian that is open answers obsidian-cli again when it is started anew.`);
     }
 
-    const results: CommandResult[] = [];
-    const limit = options.timeout * 1000;
-    const record = (command: string, ended: CommandResult["ended"], outcome: Outcome, from: number): boolean => {
-      results.push({ command, ok: outcome.ok, claimed: ended === "said", ended, result: outcome.result, error: outcome.error, millis: clock() - from });
-      return outcome.ok;
+    /**
+     * Asks the Obsidian of the run, once it is sure that it still runs and is
+     * still the one that answers: another Obsidian that starts takes the place
+     * where the command line is heard over.
+     */
+    const talk = async (words: string[], within: number): Promise<Answer> => {
+      const check = async (): Promise<void> => {
+        if (stopped) {
+          throw givenUp();
+        }
+        const ended = live.ended();
+        if (ended !== null) {
+          throw new RunError(`Obsidian ended before the run was over. ${ended}`, EXIT.obsidian);
+        }
+        if (!sameIdentity(await identityOf(socket.place), socket.identity)) {
+          throw new RunError(
+            `Another Obsidian took the command line (${socket.place}) over while the run went on: another run, or an Obsidian that was started. Runs on one computer go one after the other.`,
+            EXIT.obsidian,
+          );
+        }
+      };
+      await check();
+      const answer = await ask(cli, words, env, within, asking.signal);
+      await check();
+      if (options.verbose) {
+        io.say(`obsidian ${words[0] ?? ""}${words[0] === "eval" ? "" : " " + words.slice(1).join(" ")}: ${answer.late ? "(no answer in time)" : answer.out.trim().slice(0, 300)}`);
+      }
+      return answer;
     };
-    if (code !== null) {
-      const from = clock();
-      record("eval", "said", await lap("commands", () => within(offerRunner(open, args).then(() => runCode(open, code)), limit, "The code", open, live)), from);
+
+    // Obsidian answers once it has opened the vault and is ready
+    const obsidian = await lap("open", () =>
+      until(
+        START_LIMIT,
+        250,
+        async () => {
+          const answer = await talk(["version"], SHORT);
+          return errorIn(answer.out) === null ? versionIn(answer.out) : null;
+        },
+        () => new RunError(`Obsidian started, but did not answer within ${seconds(START_LIMIT)} seconds.`, EXIT.obsidian),
+      ),
+    );
+    const opened = (await talk(["vault", "info=path"], SHORT)).out.trim();
+    if (opened !== realVault && opened !== vault) {
+      throw new RunError(`The Obsidian that answered has another vault open ("${opened}"), not the vault of the run.`, EXIT.obsidian);
     }
-    let saidNotFollowed = false;
-    // The file that says a command is done, when one was named
-    const file = options.wait.startsWith("file:") ? resolve(vault, options.wait.slice(5)) : null;
-    for (const id of commands) {
-      const from = clock();
-      // As the file is before the command: it may be there from an earlier run
-      const before = file === null ? null : await fileState(file);
-      // Starting is part of the time a command may take: a command can do all its work before it gives the page back
-      const started = await lap("commands", () => within(offerRunner(open, args, options.verbose).then(() => startCommand(open, id)), limit, `The command "${id}"`, open, live));
-      if (!started.found) {
-        const hint = started.similar.length > 0 ? ` The plugin has: ${started.similar.join(", ")}.` : " Is its plugin in the vault? Name it with --plugin.";
-        record(id, "none", { ok: false, result: null, error: `Obsidian has no command "${id}".${hint}` }, from);
-        break;
+
+    // Trusted, as by the button in Obsidian. Obsidian loads its page anew then: a mark put on the window is gone when it has.
+    await lap("trust", async () => {
+      if ((await talk(["plugins:restrict"], SHORT)).out.trim() === "off") {
+        return;
       }
-      if (!started.ran) {
-        record(id, "none", { ok: false, result: null, error: `The command "${id}" cannot run now: it says that it does not apply.` }, from);
-        break;
+      const mark = randomBytes(8).toString("hex");
+      await talk(["eval", `code=window.owprTrustMark=${JSON.stringify(mark)}`], SHORT);
+      const said = (await talk(["plugins:restrict", "off"], SHORT)).out;
+      const refused = errorIn(said);
+      if (refused !== null) {
+        throw new RunError(`The vault could not be trusted: ${refused}`, EXIT.obsidian);
       }
-      if (started.threw !== null) {
-        await stopFollowing(open);
-        record(id, "none", { ok: false, result: null, error: started.threw }, from);
-        break;
-      }
-      let outcome: Outcome = { ok: true, result: null, error: null };
-      let ended: CommandResult["ended"] = "none";
-      if (file !== null) {
-        ended = "file";
-        let waiting = true;
-        const written = whenWritten(file, before, () => waiting).then((): Outcome => ({ ok: true, result: null, error: null }));
-        outcome = await lap("commands", () => within(written, limit, `The command "${id}"`, open, live)).finally(() => {
-          waiting = false;
-        });
-      } else if (options.wait === "auto" && started.claimed) {
-        ended = "said";
-        outcome = await lap("commands", () => within(whenDone(open), limit, `The command "${id}"`, open, live));
-      } else if (options.wait === "auto" && started.followed) {
-        // A command that knows nothing of the run: it has ended when the work it started has
-        ended = "work";
-        let waiting = true;
-        let last: Work | null = null;
-        outcome = await lap("commands", () => within(whenWorkEnds(open, () => waiting, (left) => (last = left)), limit, `The command "${id}"`, open, live))
-          .catch((error: unknown) => {
-            const left = last as Work | null;
-            if (error instanceof RunError && error.exit === EXIT.timeout && left !== null) {
-              throw new RunError(`${error.message} Of its work there was left: ${leftInWords(left)}.`, EXIT.timeout);
+      await until(
+        START_LIMIT,
+        100,
+        async () => {
+          const out = (await talk(["eval", "code=String(window.owprTrustMark)"], SHORT)).out;
+          return out.includes("=>") && !out.includes(mark) ? true : null;
+        },
+        () => new RunError(`Obsidian did not load the vault anew within ${seconds(START_LIMIT)} seconds after it was trusted.`, EXIT.obsidian),
+      );
+    });
+
+    // Turned on as in its settings: also kept on in the list of the vault, which is put back after the run
+    const plugins = [...new Set(calls.map((one) => one.plugin))];
+    await lap("plugins", async () => {
+      for (const id of plugins) {
+        let why = "";
+        const on = await until(
+          SHORT * 3,
+          250,
+          async () => {
+            const answer = await talk(["plugin:enable", `id=${id}`], SHORT);
+            const error = errorIn(answer.out);
+            if (error === null || /already enabled/i.test(error)) {
+              return true;
             }
-            throw error;
-          })
-          .finally(() => {
-            waiting = false;
-          });
-        // Nothing of its work is left, and a window it opened is: it asks something, and nobody is there to answer
-        if ((last as Work | null)?.said === true) {
-          ended = "said";
+            why = error;
+            // While its page is loaded anew, Obsidian knows none of its commands
+            return /^Command .* not found/i.test(error) || answer.late ? null : false;
+          },
+          () => new RunError(`The plugin ${id} could not be turned on. ${why}`.trim(), EXIT.obsidian),
+        );
+        if (!on) {
+          throw new RunError(`The plugin ${id} could not be turned on: ${why}`, EXIT.failed);
         }
-        const asking = outcome.ok ? await windowLeftOpen(open) : null;
-        if (asking !== null) {
-          outcome = { ok: false, result: null, error: `The command opened a window and left it open ("${asking}"). It waits for an answer that nobody is there to give, so its work was not done.` };
-        }
-      } else if (options.wait === "auto" && !saidNotFollowed) {
-        // Not passed over in silence: the run goes on while the command may still be working
-        saidNotFollowed = true;
-        io.say(`This Obsidian cannot follow the work of a command, so the run does not wait for "${id}". Name a file to wait for with --wait file:PATH.`);
       }
-      await stopFollowing(open);
-      if (!record(id, ended, outcome, from)) {
+      for (const { plugin, fn } of calls) {
+        await until(
+          FUNCTION_LIMIT,
+          250,
+          async () => {
+            const reply = readReply((await talk(["eval", `code=${hasCode(fn)}`], SHORT)).out);
+            return reply?.ok === true && reply.result === true ? true : null;
+          },
+          () =>
+            new RunError(
+              `The plugin ${plugin} is on, but there is no function window.${fn} after ${seconds(FUNCTION_LIMIT)} seconds. Is the name right? A plugin puts its function on the window when it is loaded.`,
+              EXIT.failed,
+            ),
+        );
+      }
+    });
+
+    const results: CallResult[] = [];
+    const limit = options.timeout * 1000;
+    for (const { plugin, fn } of calls) {
+      const from = clock();
+      const answer = await lap("calls", () => talk(["eval", `code=${callCode(fn, args)}`], limit));
+      if (answer.late) {
+        throw new RunError(`window.${fn} took longer than ${String(options.timeout)} seconds.`, EXIT.timeout);
+      }
+      const reply = readReply(answer.out) ?? { ok: false, error: errorIn(answer.out) ?? `Obsidian gave nothing back that was understood: ${answer.out.trim().slice(-500) || "nothing"}` };
+      results.push({ plugin, fn, ok: reply.ok, result: reply.ok ? reply.result : null, error: reply.ok ? null : reply.error, millis: clock() - from });
+      if (!reply.ok) {
         break;
       }
     }
-    return { ok: results.every((one) => one.ok), obsidian: ready.obsidian, vault: ready.vault, plugins: turned.on, commands: results, timings };
+    return { ok: results.every((one) => one.ok), obsidian, vault: basename(vault), plugins, calls: results, timings };
   } catch (error) {
     if (stopped) {
       throw givenUp();
     }
-    if (error instanceof PageReloaded) {
-      throw new RunError("Obsidian loaded its page anew while a command ran, so what came of the command is not known.", EXIT.obsidian);
-    }
-    if (error instanceof PageClosed) {
-      throw new RunError(`Obsidian was closed before the run was over. ${running?.ended() ?? ""}`.trim(), EXIT.obsidian);
-    }
     throw error;
   } finally {
     const from = clock();
-    // On Linux Obsidian ends at once when its browser is asked to close, and not soon when the program is
-    // told to end. On macOS it is the other way round: asking only closes the window, and the program
-    // ends at once when told to, once nothing is connected to it any more.
-    const asked = page;
-    if (process.platform === "linux" && asked !== null) {
-      await running?.stop(() => void asked.send("Browser.close").catch(() => undefined));
-      asked.close();
-    } else {
-      page?.close();
-      await running?.stop();
-    }
+    asking.abort();
+    await running?.stop();
     made?.stop();
     // The settings of a plugin of the vault are its owner's: put back also when the rest is left
     for (const { file, before } of own) {

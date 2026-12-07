@@ -3,7 +3,7 @@
   "name": "Runner probe",
   "version": "1.0.0",
   "minAppVersion": "1.0.0",
-  "description": "Commands for testing owpr.",
+  "description": "Functions for testing owpr.",
   "author": "owpr",
   "isDesktopOnly": false
 }

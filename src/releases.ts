@@ -12,6 +12,25 @@ export type Fetch = (url: string, init?: { method?: string; redirect?: "manual" 
   headers: { get(name: string): string | null };
 }>;
 
+/**
+ * The oldest version a run works with: the first whose installer brings the
+ * command line of Obsidian (`obsidian-cli`), through which the run talks to it.
+ */
+export const OLDEST = "1.12.7";
+
+/** Below zero when a is older than b, zero when they are the same, above zero when a is newer */
+export function compareVersions(a: string, b: string): number {
+  const parts = (version: string): number[] => version.split(".").map(Number);
+  const [x, y] = [parts(a), parts(b)];
+  for (let at = 0; at < Math.max(x.length, y.length); at++) {
+    const difference = (x[at] ?? 0) - (y[at] ?? 0);
+    if (difference !== 0) {
+      return difference;
+    }
+  }
+  return 0;
+}
+
 /** `1.15.1` from `1.15.1` or `v1.15.1`. Null for what is not a version. */
 export function normalVersion(text: string): string | null {
   const found = /^v?(\d+\.\d+\.\d+)$/.exec(text.trim());

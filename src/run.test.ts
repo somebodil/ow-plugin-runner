@@ -5,84 +5,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { DEFAULTS, type Options } from "./args.ts";
-import { CALM, EXIT, fileState, isWritten, judgeWork, leftInWords, run, RunError, STALE, whenWritten, within, type Io, type Watch } from "./run.ts";
-import type { Work } from "./session.ts";
+import { EXIT, run, RunError, type Io } from "./run.ts";
 
 const temp = (): Promise<string> => mkdtemp(join(tmpdir(), "owpr-test-"));
-const sleep = (millis: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, millis));
 /** True of the error a run ends with, when it ends with this number */
 const exitIs = (exit: number) => (error: unknown): boolean => error instanceof RunError && error.exit === exit;
 
-describe("within", () => {
-  const never = new Promise<never>(() => undefined);
-  const running = { ended: () => null };
-
-  it("gives back what the work gives when it is done in time", async () => {
-    assert.equal(await within(Promise.resolve(7), 1000, "The command", null, running), 7);
-  });
-
-  it("ends a command that takes too long as that, and a start that takes too long as an Obsidian that did not start", async () => {
-    await assert.rejects(within(never, 5, 'The command "a:b"', null, running), exitIs(EXIT.timeout));
-    await assert.rejects(within(never, 5, 'The command "a:b"', null, running), /The command "a:b" took longer than/);
-    await assert.rejects(within(never, 5, "Opening the vault", null, running, EXIT.obsidian), exitIs(EXIT.obsidian));
-  });
-});
-
-describe("isWritten and whenWritten", () => {
-  it("counts a file that is new or was changed, and not one that is as it was or is gone", () => {
-    const was = { mtime: 1000, size: 7 };
-    assert.equal(isWritten(null, was), true);
-    assert.equal(isWritten(was, { mtime: 2000, size: 7 }), true);
-    assert.equal(isWritten(was, { mtime: 1000, size: 9 }), true);
-    assert.equal(isWritten(was, { mtime: 1000, size: 7 }), false);
-    assert.equal(isWritten(was, null), false);
-    assert.equal(isWritten(null, null), false);
-  });
-
-  it("waits for a file that was there before to be written anew", async () => {
-    const work = await temp();
-    let waiting = true;
-    try {
-      const file = join(work, "report.json");
-      await writeFile(file, "from an earlier run");
-      let done = false;
-      const written = whenWritten(file, await fileState(file), () => waiting).then(() => {
-        done = true;
-      });
-      await sleep(250);
-      assert.equal(done, false, "the file from before does not count");
-      await writeFile(file, "new");
-      await written;
-    } finally {
-      waiting = false;
-      await rm(work, { recursive: true, force: true });
-    }
-  });
-
-  it("waits for a file that was not there to appear", async () => {
-    const work = await temp();
-    let waiting = true;
-    try {
-      const file = join(work, "report.json");
-      const written = whenWritten(file, await fileState(file), () => waiting);
-      await writeFile(file, "new");
-      await written;
-    } finally {
-      waiting = false;
-      await rm(work, { recursive: true, force: true });
-    }
-  });
-
-  it("looks no longer when nobody waits any more", async () => {
-    let waiting = true;
-    const written = whenWritten(join(tmpdir(), "owpr-test-never-written"), null, () => waiting);
-    waiting = false;
-    await written;
-  });
-});
-
 describe("run, up to the start of Obsidian", () => {
-  /** A vault with one note, a plugin in a folder, and in place of Obsidian a program that leaves a file when it is started and ends */
+  /**
+   * A vault with one note, a plugin in a folder, and in place of Obsidian a
+   * program that leaves a file when it is started and ends, with a command
+   * line next to it
+   */
   const prepare = async (pluginId: string): Promise<{ work: string; vault: string; plugin: string; options: Options; started: () => boolean }> => {
     const work = await temp();
     const vault = join(work, "vault");
@@ -94,8 +28,10 @@ describe("run, up to the start of Obsidian", () => {
     await writeFile(join(plugin, "main.js"), "module.exports = {}");
     const program = join(work, "obsidian");
     await writeFile(program, `#!/bin/sh\n: > "${join(work, "started")}"\n`);
+    await writeFile(join(work, "obsidian-cli"), "#!/bin/sh\n");
     await chmod(program, 0o755);
-    const options = { ...DEFAULTS, vault, obsidianApp: program, plugins: [plugin], commands: ["a:b"] };
+    await chmod(join(work, "obsidian-cli"), 0o755);
+    const options: Options = { ...DEFAULTS, vault, obsidianApp: program, trust: true, runs: [{ plugin, fn: "probe.go" }] };
     return { work, vault, plugin, options, started: () => existsSync(join(work, "started")) };
   };
   /** Answers with the files of a release, and notes what was asked for */
@@ -105,7 +41,7 @@ describe("run, up to the start of Obsidian", () => {
       const body = files[String(url).split("/").pop() ?? ""];
       return Promise.resolve(body === undefined ? new Response("no", { status: 404 }) : new Response(body, { status: 200 }));
     }) as unknown as typeof fetch;
-  const io = (fetcher: typeof fetch): Io => ({ say: () => undefined, console: () => undefined, fetch: fetcher, env: {} });
+  const io = (fetcher: typeof fetch): Io => ({ say: () => undefined, obsidian: () => undefined, fetch: fetcher, env: {} });
 
   it("does not start Obsidian when the run was given up before, and leaves the vault as it was", async () => {
     const { work, vault, options, started } = await prepare("probe");
@@ -135,7 +71,7 @@ describe("run, up to the start of Obsidian", () => {
           }
           giveUp();
         })) as unknown as typeof fetch;
-      await assert.rejects(run({ ...options, plugins: ["owner/repo"] }, io(hanging), stop), exitIs(EXIT.stopped));
+      await assert.rejects(run({ ...options, runs: [{ plugin: "owner/repo", fn: "probe.go" }] }, io(hanging), stop), exitIs(EXIT.stopped));
       assert.equal(started(), false);
       assert.deepEqual(await readdir(vault), ["Note.md"]);
     } finally {
@@ -143,13 +79,15 @@ describe("run, up to the start of Obsidian", () => {
     }
   });
 
-  it("runs nothing when it is told nothing: no plugin is fetched, and Obsidian is not started", async () => {
+  it("runs nothing when it is told nothing, or is not told that the vault is trusted: nothing is fetched, and Obsidian is not started", async () => {
     const { work, vault, options, started } = await prepare("other");
     try {
       const asked: string[] = [];
-      await assert.rejects(run({ ...options, commands: [] }, io(answering({}, asked))), (error: unknown) => error instanceof RunError && error.exit === EXIT.usage && /Nothing to run/.test(error.message));
-      // A plugin that is named is not a thing to run
-      await assert.rejects(run({ ...options, commands: [], plugins: ["owner/repo"] }, io(answering({}, asked))), exitIs(EXIT.usage));
+      await assert.rejects(run({ ...options, runs: [] }, io(answering({}, asked))), (error: unknown) => exitIs(EXIT.usage)(error) && /Nothing to run/.test(String(error)));
+      await assert.rejects(
+        run({ ...options, trust: false, runs: [{ plugin: "owner/repo", fn: "probe.go" }] }, io(answering({}, asked))),
+        (error: unknown) => exitIs(EXIT.usage)(error) && /--trust/.test(String(error)),
+      );
       assert.deepEqual(asked, []);
       assert.equal(started(), false);
       assert.deepEqual(await readdir(vault), ["Note.md"]);
@@ -157,66 +95,33 @@ describe("run, up to the start of Obsidian", () => {
       await rm(work, { recursive: true, force: true });
     }
   });
-});
 
-describe("judgeWork", () => {
-  const nothing: Work = { failed: null, moves: 7, going: 0, promise: 0, timer: 0, frame: 0, system: 0, said: false, started: [] };
-  const watching = (since: number, collected = 0): Watch => ({ moves: 7, since, collected });
-
-  it("says that a command has ended when nothing of its work is left, and has not been for a moment", () => {
-    assert.equal(judgeWork(nothing, watching(1000), 1000 + CALM - 1), "wait");
-    assert.equal(judgeWork(nothing, watching(1000), 1000 + CALM), "ended");
-  });
-
-  it("starts the moment anew when something of the work began or ended since the last look", () => {
-    const watch = watching(1000);
-    assert.equal(judgeWork({ ...nothing, moves: 8 }, watch, 5000), "wait");
-    assert.deepEqual(watch, { moves: 8, since: 5000, collected: 0 });
-    assert.equal(judgeWork({ ...nothing, moves: 8 }, watch, 5000 + CALM), "ended");
-  });
-
-  it("does not end a command while something is asked of the system, by whomever", () => {
-    const watch = watching(1000);
-    assert.equal(judgeWork({ ...nothing, going: 1 }, watch, 9000), "wait");
-    assert.equal(watch.since, 9000);
-  });
-
-  it("waits for what is left: a timer, a call before the next drawing, a request, a promise", () => {
-    for (const left of [{ timer: 1 }, { frame: 1 }, { system: 2 }, { promise: 1, timer: 1 }]) {
-      assert.equal(judgeWork({ ...nothing, ...left }, watching(1000), 60_000), "wait", JSON.stringify(left));
+  it("does not run an Obsidian that has no command line, nor fetch one that is too old for it", async () => {
+    const { work, vault, options, started } = await prepare("probe");
+    try {
+      await rm(join(work, "obsidian-cli"));
+      await assert.rejects(run(options, io(answering({}, []))), (error: unknown) => exitIs(EXIT.usage)(error) && /no command line/.test(String(error)));
+      const asked: string[] = [];
+      await assert.rejects(
+        run({ ...options, obsidianApp: null, obsidianVersion: "1.12.6", cacheDir: join(work, "cache") }, io(answering({}, asked))),
+        (error: unknown) => exitIs(EXIT.usage)(error) && /1\.12\.7 or newer/.test(String(error)),
+      );
+      assert.deepEqual(asked, []);
+      assert.equal(started(), false);
+      assert.deepEqual(await readdir(vault), ["Note.md"]);
+    } finally {
+      await rm(work, { recursive: true, force: true });
     }
   });
 
-  it("asks the browser to take away promises that nothing can keep, when nothing else is left, and not all the time", () => {
-    const promises = { ...nothing, promise: 3 };
-    assert.equal(judgeWork(promises, watching(1000), 1000 + STALE - 1), "wait");
-    const watch = watching(1000);
-    assert.equal(judgeWork(promises, watch, 1000 + STALE), "collect");
-    assert.equal(watch.collected, 1000 + STALE);
-    // Right after, the browser is given its time
-    assert.equal(judgeWork(promises, watch, 1000 + STALE + 50), "wait");
-    assert.equal(judgeWork(promises, watch, 1000 + STALE + 400), "collect");
-  });
-
-  it("says that a command failed when one of its promises failed with nothing to catch it, whatever is left", () => {
-    assert.equal(judgeWork({ ...nothing, failed: "It broke.", promise: 2, timer: 1 }, watching(1000), 1001), "failed");
-  });
-
-  it("takes the word of a command that says itself that it is done, after all", () => {
-    assert.equal(judgeWork({ ...nothing, said: true, promise: 2 }, watching(1000), 1001), "ended");
-  });
-});
-
-describe("leftInWords", () => {
-  const nothing: Work = { failed: null, moves: 0, going: 0, promise: 0, timer: 0, frame: 0, system: 0, said: false, started: [] };
-
-  it("names what is left, each kind with its number", () => {
-    assert.equal(leftInWords({ ...nothing, promise: 1 }), "1 promise");
-    assert.equal(leftInWords({ ...nothing, promise: 3, timer: 1, system: 2 }), "3 promises, 1 timer, 2 requests to the system");
-    assert.equal(leftInWords(nothing), "nothing that is followed");
-  });
-
-  it("says where it was started, for a run that asked to be told", () => {
-    assert.equal(leftInWords({ ...nothing, promise: 1, started: ["build (plugin:x:10)"] }), "1 promise. Started at: build (plugin:x:10)");
+  it("says when Obsidian ends before it opens its command line, and leaves the vault as it was", { timeout: 30_000 }, async () => {
+    const { work, vault, options, started } = await prepare("probe");
+    try {
+      await assert.rejects(run(options, io(answering({}, []))), (error: unknown) => exitIs(EXIT.obsidian)(error) && /Obsidian did not start/.test(String(error)));
+      assert.equal(started(), true);
+      assert.deepEqual(await readdir(vault), ["Note.md"]);
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
   });
 });

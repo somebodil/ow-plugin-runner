@@ -1,5 +1,13 @@
 /** What the command line asks for. Nothing here touches a file or the network, so it is tested with plain Node.js. */
 
+/** One thing a run does: a plugin, and the function it puts on the window of Obsidian, which is called */
+export interface Call {
+  /** The plugin: `owner/repo`, the id of a community plugin, either with `@tag`, or a folder */
+  plugin: string;
+  /** The name of the function on the window, as `vaultToSite.buildSaved` */
+  fn: string;
+}
+
 export interface Options {
   /** The folder of the vault */
   vault: string;
@@ -7,25 +15,19 @@ export interface Options {
   obsidianVersion: string;
   /** An Obsidian that is installed already: the app on macOS, the program elsewhere. Nothing is downloaded then. */
   obsidianApp: string | null;
-  /** Plugins to put into the vault for the run: `owner/repo`, the id of a community plugin, either with `@tag`, or a folder */
-  plugins: string[];
-  /** Ids of commands, run one after the other */
-  commands: string[];
-  /** A file of JavaScript that is run inside Obsidian */
-  evalFile: string | null;
+  /** What is run, one after the other */
+  runs: Call[];
+  /**
+   * True when the one who runs trusts the plugins of the run and of the
+   * vault: Obsidian runs no plugin in a vault until it is told so, and a run
+   * tells it
+   */
+  trust: boolean;
   /** Settings for plugins for the time of the run: the id of a plugin, and the file that is its `data.json` then */
   settings: Record<string, string>;
-  /** JavaScript that is run inside Obsidian, as text: for what the program asks of Obsidian itself, as the list of its commands */
-  evalCode: string | null;
-  /** What a command is given: `window.owpr.args` */
+  /** What each function is given as its one argument. Nothing is given when it is empty. */
   args: Record<string, unknown>;
-  /**
-   * When a command counts as done: `auto` (it says so itself, or else its
-   * work is followed until none is left), `none` (it is not waited for), or
-   * `file:<path>` (when that file is written)
-   */
-  wait: string;
-  /** Seconds a command may take */
+  /** Seconds a function may take */
   timeout: number;
   /** False to leave the plugins the vault has turned on off */
   vaultPlugins: boolean;
@@ -42,8 +44,6 @@ export interface Options {
 
 export type Parsed =
   | { kind: "run"; options: Options }
-  /** `all`: also the commands of Obsidian itself, not only those of plugins */
-  | { kind: "commands"; options: Options; all: boolean }
   | { kind: "resolve-version"; version: string }
   | { kind: "install"; options: Options }
   | { kind: "help" }
@@ -54,13 +54,10 @@ export const DEFAULTS: Options = {
   vault: ".",
   obsidianVersion: "latest",
   obsidianApp: null,
-  plugins: [],
-  commands: [],
-  evalFile: null,
-  evalCode: null,
+  runs: [],
+  trust: false,
   settings: {},
   args: {},
-  wait: "auto",
   timeout: 600,
   vaultPlugins: true,
   keep: false,
@@ -71,47 +68,62 @@ export const DEFAULTS: Options = {
   show: false,
 };
 
-export const HELP = `owpr: runs a command of an Obsidian plugin without the window of Obsidian.
+export const HELP = `owpr: runs a function of an Obsidian plugin, from a script or on a server.
 Not made by Obsidian, nor endorsed or supported by it.
 
 Usage
-  owpr [options]                 run commands in a vault
-  owpr commands [options]        list the commands that can be run: the ids
-                                 of the plugins in the vault and of --plugin;
-                                 with --all, those of Obsidian itself as well
+  owpr --trust --run <plugin> <function> [options]
+                                 put the plugin into the vault, turn it on,
+                                 call its function and wait for its answer
   owpr install [options]         only fetch Obsidian
   owpr resolve-version [version] print the version that would be used
 
-A run needs something to run: --command or --eval, at least one of them.
+  owpr --vault notes --trust --run somebodil/vault-to-site vaultToSite.buildSaved
+
+Obsidian talks to owpr only through its own command line (obsidian-cli),
+which needs Obsidian 1.12.7 or newer.
+
+A plugin is run by owpr when it puts a function on the window of Obsidian,
+as window.vaultToSite.buildSaved, that does the work and resolves when it is
+done. --run names the plugin and that function together.
 
 Options
+  --run <plugin> <function>    what to run; may be given again, and runs in that order
+                               plugin: owner/repo, the id of a community plugin (either
+                               with @tag for one release), or a folder with main.js and
+                               manifest.json; a plugin the vault has already is used as it is
+                               function: its name on the window, as vaultToSite.buildSaved
+  --trust                      needed: Obsidian runs no plugin in a vault until it is told
+                               that the vault is trusted, and owpr tells it so (as
+                               "Trust author and enable plugins" does in Obsidian)
   --vault <folder>             the vault (default: the folder you are in)
   --obsidian-version <v>       a version as 1.15.1, or latest (default: latest)
   --obsidian-app <path>        use an Obsidian that is installed, and fetch nothing
-  --plugin <spec>              put a plugin into the vault for the run; may be given again
-                               owner/repo, the id of a community plugin (either with @tag for
-                               one release), or a folder with main.js and manifest.json
-  --command <id>               the id of a command, as plugin-id:command-id; may be given again
-  --eval <file.js>             run a file of JavaScript inside Obsidian, before the commands
   --settings <id=file.json>    the settings of a plugin for the run: its data.json; may be given again
-  --arg <key=value>            what the command is given; may be given again
+  --arg <key=value>            what each function is given; may be given again
   --args-file <file.json>      the same, from a file
-  --wait <auto|none|file:PATH> when a command counts as done (default: auto:
-                               it says so, or else when its work has ended)
-  --timeout <seconds>          how long a command may take (default: 600)
+  --timeout <seconds>          how long a function may take (default: 600)
   --no-vault-plugins           leave the plugins the vault has turned on off
   --keep                       leave in the vault what the run put there
   --cache-dir <folder>         where Obsidian is kept between runs (default: .owpr in
                                your home folder, or what OWPR_CACHE names)
   --github-token <token>       for a plugin in a repository that is not public (or set GITHUB_TOKEN)
   --json                       print the result as JSON
-  --verbose                    print what Obsidian writes to its console
-  --show                       do not hide the window
+  --verbose                    print what Obsidian writes, and each step
+  --show                       on Linux, show the window where there is a screen
   --help, --version
 `;
 
-/** The most seconds a command may be given. A timer of Node.js that is set for longer goes off at once. */
+/** The most seconds a function may be given. A timer of Node.js that is set for longer goes off at once. */
 const LONGEST_TIMEOUT = 2_147_483;
+
+/** A name of a function on the window: names joined by dots, `window.` before them or not */
+const FUNCTION = /^(?:window\.)?([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)$/;
+
+/** The name of a function on the window without `window.` before it, or null when it is not such a name */
+export function functionName(text: string): string | null {
+  return FUNCTION.exec(text.trim())?.[1] ?? null;
+}
 
 /** A value given as `key=value`: read as JSON when it is JSON, else kept as text */
 function valueOf(text: string): unknown {
@@ -122,20 +134,21 @@ function valueOf(text: string): unknown {
   }
 }
 
+const RUN_FORM = "--run takes two values, the plugin and its function: --run somebodil/vault-to-site vaultToSite.buildSaved";
+
 /**
  * Reads the command line.
  *
  * @param readJson reads a file of JSON for `--args-file`; an error it throws is reported with the name of the file
  */
 export function parseArgs(argv: readonly string[], readJson: (path: string) => unknown = () => ({})): Parsed {
-  const options: Options = { ...DEFAULTS, plugins: [], commands: [], args: {}, settings: {} };
+  const options: Options = { ...DEFAULTS, runs: [], args: {}, settings: {} };
   const rest = [...argv];
-  let kind: "run" | "install" | "commands" = "run";
-  let all = false;
+  let kind: "run" | "install" = "run";
   if (rest[0] === "resolve-version") {
     return { kind: "resolve-version", version: rest[1] ?? "latest" };
   }
-  if (rest[0] === "install" || rest[0] === "commands") {
+  if (rest[0] === "install") {
     kind = rest[0];
     rest.shift();
   }
@@ -169,14 +182,30 @@ export function parseArgs(argv: readonly string[], readJson: (path: string) => u
         case "--obsidian-app":
           options.obsidianApp = need();
           break;
+        case "--run": {
+          // Two values that belong together, so that no function is called on a plugin that was not meant
+          if (equals !== -1) {
+            throw new Error(RUN_FORM);
+          }
+          const plugin = rest.shift();
+          const fn = rest.shift();
+          if (plugin === undefined || fn === undefined || plugin.startsWith("--") || fn.startsWith("--")) {
+            throw new Error(RUN_FORM);
+          }
+          const named = functionName(fn);
+          if (named === null) {
+            throw new Error(`"${fn}" is not the name of a function on the window of Obsidian, as vaultToSite.buildSaved. ${RUN_FORM}`);
+          }
+          options.runs.push({ plugin, fn: named });
+          break;
+        }
         case "--plugin":
-          options.plugins.push(need());
-          break;
         case "--command":
-          options.commands.push(need());
-          break;
         case "--eval":
-          options.evalFile = need();
+        case "--wait":
+          throw new Error(`${name} was taken away in owpr 0.5.0: a plugin is run by a function it puts on the window, named with --run <plugin> <function>. See --help.`);
+        case "--trust":
+          options.trust = true;
           break;
         case "--settings": {
           const pair = need();
@@ -208,14 +237,6 @@ export function parseArgs(argv: readonly string[], readJson: (path: string) => u
             throw new Error(`"${file}" has to hold an object, as {"key": "value"}.`);
           }
           Object.assign(options.args, read);
-          break;
-        }
-        case "--wait": {
-          const wait = need();
-          if (wait !== "auto" && wait !== "none" && !(wait.startsWith("file:") && wait.length > 5)) {
-            throw new Error(`--wait is auto, none, or file:<path>, not "${wait}".`);
-          }
-          options.wait = wait;
           break;
         }
         case "--timeout": {
@@ -250,24 +271,12 @@ export function parseArgs(argv: readonly string[], readJson: (path: string) => u
         case "--show":
           options.show = true;
           break;
-        case "--all":
-          if (kind !== "commands") {
-            throw new Error("--all goes with commands: owpr commands --all.");
-          }
-          all = true;
-          break;
         default:
           throw new Error(`"${flag}" is not an option. See --help.`);
       }
     } catch (error) {
       return { kind: "error", message: error instanceof Error ? error.message : String(error) };
     }
-  }
-  if (kind === "commands") {
-    if (options.commands.length > 0 || options.evalFile !== null) {
-      return { kind: "error", message: "commands lists what can be run, and runs nothing: leave --command and --eval out." };
-    }
-    return { kind, options, all };
   }
   return { kind, options };
 }

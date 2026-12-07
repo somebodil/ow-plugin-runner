@@ -1,7 +1,7 @@
 {
   "name": "ow-plugin-runner",
-  "version": "0.4.1",
-  "description": "Runs a command of an Obsidian plugin without the window of Obsidian: on a server, or from a script. Unofficial: not made by Obsidian.",
+  "version": "0.5.0",
+  "description": "Calls a function of an Obsidian plugin through the command line of Obsidian: on a server, or from a script. Unofficial: not made by Obsidian.",
   "license": "MIT",
   "author": "somebodil",
   "repository": {

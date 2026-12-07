@@ -36,9 +36,15 @@ jobs:
       fail-fast: false
       matrix:
         # The latest, one between, and the oldest that is promised: see COMPATIBILITY.md
-        version: ["${{ inputs.obsidian-version || 'latest' }}", "1.8.10", "1.6.7"]
+        version: ["${{ inputs.obsidian-version || 'latest' }}", "1.13.7", "1.12.7"]
         # A screen made for the run, and no screen at all
         screen: [made, none]
+        runtime: [kept]
+        # Without the folder the system keeps for a user who is logged in, where Obsidian listens for its command line
+        include:
+          - version: "${{ inputs.obsidian-version || 'latest' }}"
+            screen: none
+            runtime: unset
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,12 +60,15 @@ jobs:
         run: |
           echo "Xvfb: $(command -v Xvfb || echo none)"
           echo "DISPLAY: ${DISPLAY:-none}"
+          echo "XDG_RUNTIME_DIR: ${XDG_RUNTIME_DIR:-none}"
           nproc; free -m | head -2
       - name: Runs in a real Obsidian
         env:
           OBSIDIAN_VERSION: ${{ steps.version.outputs.version }}
           OWPR_SCREEN: ${{ matrix.screen }}
-        run: node --test test/e2e.ts
+        run: |
+          if [ "${{ matrix.runtime }}" = unset ]; then unset XDG_RUNTIME_DIR; fi
+          node --test test/e2e.ts
 
   # The action itself, as another repository would use it
   action:
@@ -75,12 +84,12 @@ jobs:
         uses: ./
         with:
           vault: vault
-          plugins: ./test/fixtures/plugins/runner-probe
-          commands: runner-probe:report
+          trust: true
+          runs: ./test/fixtures/plugins/runner-probe runnerProbe.report
           args: '{"from": "the action"}'
       - name: What it gave back
         env:
           RESULT: ${{ steps.run.outputs.result }}
         run: |
           echo "$RESULT"
-          node -e 'const r = JSON.parse(process.env.RESULT); if (!r.ok || r.commands[0].result.args.from !== "the action" || r.commands[0].result.notes.length !== 2) process.exit(1)'
+          node -e 'const r = JSON.parse(process.env.RESULT); if (!r.ok || r.calls[0].result.args.from !== "the action" || r.calls[0].result.notes.length !== 2) process.exit(1)'

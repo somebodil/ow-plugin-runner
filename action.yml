@@ -1,5 +1,5 @@
 name: owpr
-description: Unofficial. Runs a command of an Obsidian plugin in a vault, without the window of Obsidian. Not made by Obsidian.
+description: Unofficial. Calls a function of an Obsidian plugin in a vault, through the command line of Obsidian. Not made by Obsidian.
 branding:
   icon: terminal
   color: gray-dark
@@ -7,20 +7,23 @@ inputs:
   vault:
     description: The folder of the vault
     default: .
+  runs:
+    description: "What to run, one a line: the plugin (owner/repo, the id of a community plugin, either with @tag, or a folder) and the name of its function on the window, with a space between them"
+    default: ""
+  trust:
+    description: "true: needed. Tells Obsidian that the vault is trusted, so that its plugins run, as --trust."
+    default: "false"
+  settings:
+    description: "Settings of plugins for the run, one a line, as plugin-id=file.json"
+    default: ""
   obsidian-version:
     description: A version of Obsidian as 1.15.1, or latest
     default: latest
-  plugins:
-    description: "Plugins to put into the vault for the run, one a line: owner/repo, the id of a community plugin, either with @tag, or a folder"
-    default: ""
-  commands:
-    description: "Ids of commands to run, one a line, as plugin-id:command-id"
-    default: ""
   args:
-    description: What the commands are given, as JSON
+    description: What the functions are given, as JSON
     default: ""
   timeout:
-    description: Seconds a command may take
+    description: Seconds a function may take
     default: "600"
   vault-plugins:
     description: false to leave the plugins the vault has turned on off
@@ -51,16 +54,21 @@ runs:
     - id: run
       shell: bash
       env:
-        INPUT_PLUGINS: ${{ inputs.plugins }}
-        INPUT_COMMANDS: ${{ inputs.commands }}
+        INPUT_RUNS: ${{ inputs.runs }}
+        INPUT_SETTINGS: ${{ inputs.settings }}
         INPUT_ARGS: ${{ inputs.args }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         set -euo pipefail
         args=(--vault "${{ inputs.vault }}" --obsidian-version "${{ steps.version.outputs.version }}" --timeout "${{ inputs.timeout }}" --json)
-        while IFS= read -r line; do [ -n "$line" ] && args+=(--plugin "$line"); done <<< "$INPUT_PLUGINS"
-        while IFS= read -r line; do [ -n "$line" ] && args+=(--command "$line"); done <<< "$INPUT_COMMANDS"
+        while read -r plugin fn more; do
+          [ -z "$plugin" ] && continue
+          if [ -z "$fn" ] || [ -n "$more" ]; then echo "runs: a line is the plugin and its function, with a space between them: \"$plugin $fn $more\"" >&2; exit 2; fi
+          args+=(--run "$plugin" "$fn")
+        done <<< "$INPUT_RUNS"
+        while IFS= read -r line; do [ -n "$line" ] && args+=(--settings "$line"); done <<< "$INPUT_SETTINGS"
         if [ -n "$INPUT_ARGS" ]; then printf '%s' "$INPUT_ARGS" > "$RUNNER_TEMP/owpr-args.json"; args+=(--args-file "$RUNNER_TEMP/owpr-args.json"); fi
+        if [ "${{ inputs.trust }}" = "true" ]; then args+=(--trust); fi
         if [ "${{ inputs.vault-plugins }}" = "false" ]; then args+=(--no-vault-plugins); fi
         node "$GITHUB_ACTION_PATH/bin/owpr.js" "${args[@]}" | tee "$RUNNER_TEMP/owpr-result.json"
         { echo "result<<OWPR_EOF"; cat "$RUNNER_TEMP/owpr-result.json"; echo "OWPR_EOF"; } >> "$GITHUB_OUTPUT"

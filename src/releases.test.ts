@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { assetNames, findAsset, normalVersion, resolveVersion, type Fetch } from "./releases.ts";
+import { assetNames, compareVersions, findAsset, normalVersion, OLDEST, resolveVersion, type Fetch } from "./releases.ts";
 
 const answering = (answers: Record<string, { status: number; location?: string }>, asked: string[] = []): Fetch => {
   return (url) => {
@@ -9,6 +9,16 @@ const answering = (answers: Record<string, { status: number; location?: string }
     return Promise.resolve({ ok: answer.status >= 200 && answer.status < 300, status: answer.status, headers: { get: (name) => (name === "location" ? (answer.location ?? null) : null) } });
   };
 };
+
+describe("compareVersions", () => {
+  it("compares each part as a number", () => {
+    assert.ok(compareVersions("1.12.6", OLDEST) < 0);
+    assert.equal(compareVersions("1.12.7", OLDEST), 0);
+    assert.ok(compareVersions("1.13.0", OLDEST) > 0);
+    assert.ok(compareVersions("1.9.9", "1.12.7") < 0);
+    assert.ok(compareVersions("2.0.0", "1.99.99") > 0);
+  });
+});
 
 describe("normalVersion", () => {
   it("reads a version with or without the letter before it", () => {

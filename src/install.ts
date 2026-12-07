@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { findAsset, normalVersion, resolveVersion, type Fetch } from "./releases.ts";
@@ -27,6 +27,11 @@ export function programIn(folder: string, platform: string = process.platform): 
 /** The program of an Obsidian that is installed: on macOS the app is a folder, and the program is inside it */
 export function programOfApp(path: string, platform: string = process.platform): string {
   return platform === "darwin" && path.replace(/\/+$/, "").endsWith(".app") ? join(path, "Contents", "MacOS", "Obsidian") : path;
+}
+
+/** The command line of Obsidian, which lies next to its program from Obsidian 1.12.7 on */
+export function cliOf(program: string, platform: string = process.platform): string {
+  return join(dirname(program), platform === "win32" ? "obsidian-cli.exe" : "obsidian-cli");
 }
 
 function run(command: string, args: string[]): Promise<void> {

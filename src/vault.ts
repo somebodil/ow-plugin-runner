@@ -9,11 +9,12 @@ export function vaultId(path: string): string {
 
 /**
  * What Obsidian keeps about itself, for a run: one vault, to be opened when
- * it starts, and no look for a newer version, which a run that is over in a
- * moment has no use for.
+ * it starts; its command line turned on, which is how the run talks to it
+ * (the switch "Command line interface" in its settings); and no look for a
+ * newer version, which a run that is over in a moment has no use for.
  */
 export function vaultList(path: string, now: number): string {
-  return JSON.stringify({ vaults: { [vaultId(path)]: { path, ts: now, open: true } }, updateDisabled: true });
+  return JSON.stringify({ vaults: { [vaultId(path)]: { path, ts: now, open: true } }, updateDisabled: true, cli: true });
 }
 
 /** Whether something is at the path */

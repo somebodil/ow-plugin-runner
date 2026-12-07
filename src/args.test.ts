@@ -24,13 +24,17 @@ describe("parseArgs", () => {
     assert.equal(run(["--timeout", "2147483"]).timeout, 2_147_483);
   });
 
-  it("collects plugins and commands in the order given", () => {
-    const options = run(["--plugin", "a/b@1.0.0", "--plugin=./local", "--command", "x:one", "--command", "x:two"]);
-    assert.deepEqual(options.plugins, ["a/b@1.0.0", "./local"]);
-    assert.deepEqual(options.commands, ["x:one", "x:two"]);
+  it("takes each plugin together with its function, in the order given, and trust apart", () => {
+    const options = run(["--run", "a/b@1.0.0", "ab.build", "--trust", "--run", "./local", "window.local.one", "--run", "./local", "$x"]);
+    assert.deepEqual(options.runs, [
+      { plugin: "a/b@1.0.0", fn: "ab.build" },
+      { plugin: "./local", fn: "local.one" },
+      { plugin: "./local", fn: "$x" },
+    ]);
+    assert.equal(options.trust, true);
   });
 
-  it("reads what a command is given as JSON where it is JSON, and as text where it is not", () => {
+  it("reads what a function is given as JSON where it is JSON, and as text where it is not", () => {
     const options = run(["--arg", "n=3", "--arg", "on=true", "--arg", "name=My site", "--arg", 'list=["a","b"]', "--arg", "url=a=b"]);
     assert.deepEqual(options.args, { n: 3, on: true, name: "My site", list: ["a", "b"], url: "a=b" });
   });
@@ -58,7 +62,15 @@ describe("parseArgs", () => {
     assert.match(message(["--arg", "novalue"]), /key=value/);
     assert.match(message(["--timeout", "soon"]), /number of seconds/);
     assert.match(message(["--timeout", "2147484"]), /2147483 seconds \(about 24 days\) at most/);
-    assert.match(message(["--wait", "maybe"]), /auto, none, or file/);
+    for (const wrong of [["--run"], ["--run", "a/b"], ["--run", "a/b", "--trust"], ["--run", "--trust", "x.y"], ["--run=a/b", "x.y"]]) {
+      assert.match(message(wrong), /--run takes two values, the plugin and its function/, wrong.join(" "));
+    }
+    for (const wrong of ["x:build", "x.", "1x", "x()", "window.", "a b"]) {
+      assert.match(message(["--run", "a/b", wrong]), /is not the name of a function on the window/, wrong);
+    }
+    for (const gone of ["--plugin", "--command", "--eval", "--wait"]) {
+      assert.match(message([gone, "x"]), /taken away in owpr 0\.5\.0: .*--run <plugin> <function>/, gone);
+    }
     assert.match(message(["--args-file", "x.json"], () => [1, 2]), /has to hold an object/);
     assert.match(
       message(["--args-file", "x.json"], () => {
@@ -69,34 +81,12 @@ describe("parseArgs", () => {
   });
 });
 
-describe("commands", () => {
-  it("is the list of what can be run, with the options of a run", () => {
-    const parsed = parseArgs(["commands", "--vault", "notes", "--plugin", "owner/repo"]);
-    assert.equal(parsed.kind, "commands");
-    assert.deepEqual(parsed.kind === "commands" ? [parsed.options.vault, parsed.options.plugins, parsed.all] : null, ["notes", ["owner/repo"], false]);
-    const all = parseArgs(["commands", "--all"]);
-    assert.equal(all.kind === "commands" && all.all, true);
-  });
-
-  it("runs nothing, and --all goes with it only", () => {
-    const ran = parseArgs(["commands", "--command", "x:y"]);
-    assert.equal(ran.kind === "error" ? ran.message : "", "commands lists what can be run, and runs nothing: leave --command and --eval out.");
-    const all = parseArgs(["--all"]);
-    assert.match(all.kind === "error" ? all.message : "", /--all goes with commands/);
-  });
-});
-
-describe("--settings and --eval", () => {
+describe("--settings", () => {
   it("takes the settings of a plugin as its id and a file", () => {
     assert.deepEqual(run(["--settings", "linter=cfg/linter.json", "--settings=other=b.json"]).settings, { linter: "cfg/linter.json", other: "b.json" });
     for (const wrong of ["linter", "=file.json", "linter="]) {
       const parsed = parseArgs(["--settings", wrong]);
       assert.match(parsed.kind === "error" ? parsed.message : "", /plugin-id=file\.json/, wrong);
     }
-  });
-
-  it("takes a file of code together with commands: the code runs first", () => {
-    const options = run(["--eval", "open.js", "--command", "x:y"]);
-    assert.deepEqual([options.evalFile, options.commands], ["open.js", ["x:y"]]);
   });
 });

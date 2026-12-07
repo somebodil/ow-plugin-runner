@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { HELP, parseArgs } from "./args.ts";
 import { defaultCacheDir, installObsidian } from "./install.ts";
-import { resolveVersion } from "./releases.ts";
+import { compareVersions, OLDEST, resolveVersion } from "./releases.ts";
 import { EXIT, run, RunError, type Io } from "./run.ts";
-import { listCode, type Listed } from "./session.ts";
 
 /** The version of the package, read from its package.json: one folder up, from `src` as from `dist` */
 const VERSION = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
@@ -35,6 +34,10 @@ export async function main(argv: readonly string[]): Promise<number> {
     case "install":
       try {
         const version = await resolveVersion(parsed.options.obsidianVersion, fetch);
+        if (compareVersions(version, OLDEST) < 0) {
+          say(`owpr runs Obsidian ${OLDEST} or newer, which brings the command line owpr talks to it through. ${version} is older.`);
+          return EXIT.usage;
+        }
         const installed = await installObsidian(version, parsed.options.cacheDir ?? defaultCacheDir(), fetch, say);
         process.stdout.write(installed.program + "\n");
         return EXIT.ok;
@@ -42,20 +45,18 @@ export async function main(argv: readonly string[]): Promise<number> {
         say(error instanceof Error ? error.message : String(error));
         return EXIT.obsidian;
       }
-    case "commands":
     case "run":
       break;
   }
 
-  // The list of commands is asked of Obsidian in a run like any other: the plugins are put in and turned on first
-  const options = parsed.kind === "commands" ? { ...parsed.options, evalCode: listCode(parsed.all) } : parsed.options;
+  const options = parsed.options;
   const io: Io = {
     say,
     fetch,
     env: process.env,
-    console: (kind, text) => {
+    obsidian: (text) => {
       if (options.verbose) {
-        say(`[${kind}] ${text}`);
+        say(`[obsidian] ${text}`);
       }
     },
   };
@@ -69,16 +70,12 @@ export async function main(argv: readonly string[]): Promise<number> {
   process.on("SIGTERM", onSignal);
   try {
     const result = await run(options, io, stop);
-    if (parsed.kind === "commands" && result.ok) {
-      const listed = (result.commands[0]?.result ?? []) as Listed[];
-      process.stdout.write(options.json ? JSON.stringify(listed, null, 2) + "\n" : listInWords(listed));
-      return EXIT.ok;
-    }
     if (options.json) {
       process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     } else {
-      for (const one of result.commands) {
-        say(one.ok ? `Done: ${one.command} (${(one.millis / 1000).toFixed(1)} s)` : `Failed: ${one.command}. ${one.error ?? ""}`);
+      for (const one of result.calls) {
+        const name = `${one.plugin}: ${one.fn}`;
+        say(one.ok ? `Done: ${name} (${(one.millis / 1000).toFixed(1)} s)` : `Failed: ${name}. ${one.error ?? ""}`);
         if (one.ok && one.result !== null) {
           process.stdout.write((typeof one.result === "string" ? one.result : JSON.stringify(one.result, null, 2)) + "\n");
         }
@@ -95,26 +92,4 @@ export async function main(argv: readonly string[]): Promise<number> {
     process.off("SIGINT", onSignal);
     process.off("SIGTERM", onSignal);
   }
-}
-
-/**
- * The commands that can be run, for a person to read: by plugin, each with
- * its id, which is what `--command` takes, and its name in Obsidian.
- */
-export function listInWords(listed: readonly Listed[]): string {
-  if (listed.length === 0) {
-    return "No plugin with a command is on in this vault. Name one with --plugin, or list the commands of Obsidian itself with --all.\n";
-  }
-  const widest = Math.max(...listed.map((one) => one.id.length));
-  const lines: string[] = [];
-  let group: string | null | undefined;
-  for (const one of [...listed].sort((a, b) => (a.plugin ?? "").localeCompare(b.plugin ?? "") || a.id.localeCompare(b.id))) {
-    if (one.plugin !== group) {
-      group = one.plugin;
-      lines.push(...(lines.length > 0 ? [""] : []), one.plugin ?? "Obsidian itself");
-    }
-    const note = one.needsNote ? "  (works on the note that is open)" : one.applies ? "" : "  (does not apply now)";
-    lines.push(`  ${one.id.padEnd(widest)}  ${one.name}${note}`);
-  }
-  return lines.join("\n") + "\n";
 }

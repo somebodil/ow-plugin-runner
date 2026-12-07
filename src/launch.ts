@@ -1,19 +1,4 @@
 import { spawn } from "node:child_process";
-import { createServer } from "node:net";
-
-/** A port nothing listens on. Asked of the system, which gives one that is free now. */
-export function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.unref();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      const port = typeof address === "object" && address !== null ? address.port : 0;
-      server.close(() => resolve(port));
-    });
-  });
-}
 
 /** How Obsidian gets a screen to draw on */
 export type Screen =
@@ -47,26 +32,26 @@ export function chooseScreen(platform: string, env: NodeJS.ProcessEnv, show: boo
 }
 
 /**
- * The words Obsidian is started with, so that it works at full speed without
- * being looked at.
+ * The words Obsidian is started with: options of the browser Obsidian is
+ * built on, so that it works at full speed without being looked at.
  *
+ * - A profile of its own, which is thrown away after the run.
  * - A window that is not looked at is slowed down by the browser: its timers
  *   run once a second. A run would take many times as long, so that is
  *   turned off.
  * - On a server Obsidian often runs as the administrator or in a container,
  *   where the browser's own sandbox cannot be set up. It is turned off on
  *   Linux: what runs is the user's own vault and plugins.
+ *
+ * Each of them is a switch the browser documents for everyone who starts it.
  */
-export function startArgs(profile: string, port: number, screen: Screen, platform: string = process.platform): string[] {
-  const args = [
-    `--user-data-dir=${profile}`,
-    `--remote-debugging-port=${String(port)}`,
-    "--remote-allow-origins=*",
-    "--disable-renderer-backgrounding",
-    "--disable-background-timer-throttling",
-    "--disable-backgrounding-occluded-windows",
-    "--no-first-run",
-  ];
+export function startArgs(profile: string, screen: Screen, platform: string = process.platform, verbose = false): string[] {
+  const args = [`--user-data-dir=${profile}`, "--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows", "--no-first-run"];
+  if (verbose) {
+    // What the page writes to its console, on the output of the program: for the one who looks for why a plugin did not work.
+    // The browser writes it among its own log, of which the rest is left out: see `readLine`.
+    args.push("--enable-logging", "--v=1");
+  }
   if (platform === "linux") {
     args.push("--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage");
     if (screen === "none") {
@@ -74,6 +59,29 @@ export function startArgs(profile: string, port: number, screen: Screen, platfor
     }
   }
   return args;
+}
+
+/** A line of the browser's own log: `[pid:time:LEVEL:file(line)] words` */
+const LOGGED = /^\[\d+:\d+\/[\d.]+:(\w+):([^\]]*)\] ?(.*)$/;
+/** What the page wrote to its console, in the browser's log: `"words", source: where (line)` */
+const CONSOLE = /^"([\s\S]*)", source: .*$/;
+
+/**
+ * What of a line Obsidian wrote is worth passing on: what it writes itself,
+ * and what its page writes to its console, without where it was written.
+ * The rest of the browser's log is left out: null.
+ */
+export function readLine(line: string): string | null {
+  const logged = LOGGED.exec(line);
+  if (logged === null) {
+    return line;
+  }
+  const [, level, where, words] = logged;
+  if (!(where ?? "").startsWith("CONSOLE")) {
+    return null;
+  }
+  const said = CONSOLE.exec(words ?? "")?.[1] ?? words ?? "";
+  return level === "INFO" ? said : `${level ?? ""}: ${said}`;
 }
 
 /**
@@ -111,25 +119,48 @@ export function makeScreen(within = 10_000): Promise<{ display: string; stop(): 
 export interface Running {
   /** Why it has ended, or null while it runs */
   ended(): string | null;
-  /** @param ask a way to ask it to end that is tried before the program is told to */
-  stop(ask?: () => void): Promise<void>;
+  /** Resolves with why it has ended, when it has */
+  ending: Promise<string>;
+  /** What it has written last, for the one who asks why something did not work */
+  wrote(): string;
+  /** Asks it to end, and ends it when it does not: resolves when it has ended */
+  stop(): Promise<void>;
 }
 
-export function start(command: string, args: string[], env: NodeJS.ProcessEnv = process.env): Running {
+/** How long Obsidian is given to end when it is asked to, before it is ended without asking */
+const GRACE = 5000;
+
+/**
+ * Starts Obsidian.
+ *
+ * @param line told every line it writes
+ */
+export function start(command: string, args: string[], env: NodeJS.ProcessEnv = process.env, line: (text: string) => void = () => undefined): Running {
   // A group of its own, so that the helpers of the browser end with it
   const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], detached: true, env });
   let said = "";
+  let partial = "";
   let ended: string | null = null;
+  let told: (why: string) => void = () => undefined;
+  const ending = new Promise<string>((resolve) => {
+    told = resolve;
+  });
   const take = (chunk: Buffer): void => {
-    said = (said + chunk.toString()).slice(-8000);
+    const text = chunk.toString();
+    said = (said + text).slice(-8000);
+    const lines = (partial + text).split("\n");
+    partial = lines.pop() ?? "";
+    lines.filter((one) => one.trim() !== "").forEach(line);
   };
   child.stdout.on("data", take);
   child.stderr.on("data", take);
   child.on("error", (error) => {
     ended = `It could not be started: ${error.message}`;
+    told(ended);
   });
   child.on("exit", (code, signal) => {
     ended = `It ended with ${signal ?? String(code)}.${said.trim() === "" ? "" : " It wrote: " + said.trim().slice(-1500)}`;
+    told(ended);
   });
   const signal = (name: NodeJS.Signals): void => {
     if (child.pid !== undefined) {
@@ -142,21 +173,21 @@ export function start(command: string, args: string[], env: NodeJS.ProcessEnv = 
   };
   return {
     ended: () => ended,
-    stop: (ask) =>
+    ending,
+    wrote: () => said.trim().slice(-1500),
+    stop: () =>
       new Promise((resolve) => {
-        if (child.exitCode !== null || child.signalCode !== null) {
+        if (child.exitCode !== null || child.signalCode !== null || ended !== null) {
           resolve();
           return;
         }
-        // First the way it is asked to, then the way every program is asked to, then without asking. On
-        // Linux, Obsidian does not end soon when it is only told to: the profile of a run is thrown away
-        // anyway, and what a command has written is written.
-        const timers = [setTimeout(() => signal("SIGTERM"), ask === undefined ? 0 : 1000), setTimeout(() => signal("SIGKILL"), ask === undefined ? 1500 : 2500)];
+        // Asked the way every program is asked to end, which Obsidian does in a moment; then without asking
+        const timer = setTimeout(() => signal("SIGKILL"), GRACE);
         child.once("exit", () => {
-          timers.forEach(clearTimeout);
+          clearTimeout(timer);
           resolve();
         });
-        ask?.();
+        signal("SIGTERM");
       }),
   };
 }

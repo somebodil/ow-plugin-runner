@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { chooseScreen, freePort, startArgs } from "./launch.ts";
+import { chooseScreen, readLine, startArgs } from "./launch.ts";
 
 describe("chooseScreen", () => {
   it("has only the screen of the computer outside Linux", () => {
@@ -25,24 +25,29 @@ describe("chooseScreen", () => {
 });
 
 describe("startArgs", () => {
-  it("gives Obsidian a profile of its own and a port to talk to, and keeps it at full speed", () => {
-    const args = startArgs("/tmp/p", 9001, "shown", "darwin");
+  it("gives Obsidian a profile of its own, keeps it at full speed, and opens no way into it", () => {
+    const args = startArgs("/tmp/p", "shown", "darwin");
     assert.ok(args.includes("--user-data-dir=/tmp/p"));
-    assert.ok(args.includes("--remote-debugging-port=9001"));
     assert.ok(args.includes("--disable-background-timer-throttling"));
     assert.ok(!args.includes("--no-sandbox"));
+    assert.ok(!args.some((one) => one.startsWith("--remote-debugging") || one.startsWith("--inspect")));
+    assert.ok(!args.includes("--enable-logging"));
+    assert.ok(startArgs("/tmp/p", "shown", "darwin", true).includes("--enable-logging"));
+    assert.ok(startArgs("/tmp/p", "shown", "darwin", true).includes("--v=1"));
   });
 
   it("turns the sandbox of the browser off on Linux, and asks for no screen only when there is to be none", () => {
-    assert.ok(startArgs("/tmp/p", 9001, "made", "linux").includes("--no-sandbox"));
-    assert.ok(!startArgs("/tmp/p", 9001, "made", "linux").includes("--ozone-platform=headless"));
-    assert.ok(startArgs("/tmp/p", 9001, "none", "linux").includes("--ozone-platform=headless"));
+    assert.ok(startArgs("/tmp/p", "made", "linux").includes("--no-sandbox"));
+    assert.ok(!startArgs("/tmp/p", "made", "linux").includes("--ozone-platform=headless"));
+    assert.ok(startArgs("/tmp/p", "none", "linux").includes("--ozone-platform=headless"));
   });
 });
 
-describe("freePort", () => {
-  it("gives a port", async () => {
-    const port = await freePort();
-    assert.ok(port > 1024 && port < 65536);
+describe("readLine", () => {
+  it("passes on what Obsidian writes, and what its page writes to its console, and leaves the browser's own log out", () => {
+    assert.equal(readLine("Received command line [ 'version' ]"), "Received command line [ 'version' ]");
+    assert.equal(readLine('[12004:1207/102559.874032:INFO:CONSOLE:320] "probe: 3 notes", source: app://obsidian.md/app.js (320)'), "probe: 3 notes");
+    assert.equal(readLine('[12004:1207/102559.874032:ERROR:CONSOLE(7)] "Uncaught: no", source: plugin:x (7)'), "ERROR: Uncaught: no");
+    assert.equal(readLine("[12004:1207/102558.108999:VERBOSE1:network_delegate.cc(32)] NetworkDelegate::NotifyBeforeURLRequest"), null);
   });
 });
