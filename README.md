@@ -277,6 +277,24 @@ What makes a function good to run with nobody there:
 
 What of this Obsidian does not promise to keep, and what happens without it, is in [COMPATIBILITY.md](COMPATIBILITY.md).
 
+### What a new Obsidian can break
+
+owpr needs Obsidian 1.12.7 or later from 0.5.0 on: the first installer that brings `obsidian-cli`. Up to 0.4.1 it needed 1.6.7 or later, and drove Obsidian through the port of its developer tools.
+
+Where one of these breaks, the run ends with a number that is not 0 and says why: it does not wait without end, and it does not say that it went well. A plugin it runs is not touched: only a run through owpr stops. Every run of the tests uses all of them, with the latest Obsidian every week.
+
+| What | Promised by Obsidian | Obsidian | Risk with a new Obsidian | When it breaks |
+| --- | --- | --- | --- | --- |
+| The commands of `obsidian-cli`: `version`, `vault info=path`, `plugins:restrict`, `plugin:enable` and `eval` | Yes: Obsidian made them for scripts | 1.12.7 or later | Low | The run ends, and says what Obsidian wrote |
+| How what they write is read: an error as `Error: ...`, and what `eval` gives back after `=>` | No | 1.12.7 or later | Medium | The run ends, and says what Obsidian wrote |
+| In `obsidian.json` of the profile: `"cli": true`, which the switch "Command line interface" writes, the list of vaults, and `"updateDisabled": true` | No | 1.12.7 or later | Medium | Obsidian does not listen for its command line, or shows its list of vaults: the run ends with 3 |
+| Where Obsidian listens for its command line: `.obsidian-cli.sock` in the home folder on macOS, and in `XDG_RUNTIME_DIR` on Linux, or in the home folder where that is not set | No | 1.12.7 or later | Medium | The run ends with 3, and says where it looked |
+| That `plugins:restrict` answers `off` for a vault that is trusted already, and that trusting a vault loads its page anew | No | 1.12.7 or later | Medium | The run ends with 3 after two minutes, and says so |
+| Switches of the browser Obsidian is built on: `--user-data-dir`, `--no-first-run`, on Linux `--no-sandbox`, `--disable-gpu`, `--disable-dev-shm-usage` and `--ozone-platform=headless`, and a few more | No: the browser documents them | 1.12.7 or later | Medium: when Obsidian takes a new Electron | Obsidian does not start: the run ends with 3 and what Obsidian wrote |
+| The names of the files Obsidian publishes, and where its program is in them: `obsidian-<version>.tar.gz`, `obsidian-<version>-arm64.tar.gz`, `Obsidian-<version>.dmg`, `Contents/MacOS/Obsidian` | No | 1.12.7 or later, as published for Linux (x64, arm64) and macOS | Low to medium | That version cannot be fetched: the run ends with 3. `--obsidian-app` uses one that is installed |
+| That `obsidian-cli` lies next to the program of Obsidian | No | From the installer 1.12.7 on | Low | The run ends with 2, and says that this Obsidian has no command line |
+| The settings folder of a vault, and `community-plugins.json` in it | No | 1.12.7 or later | Low | Kept before a run and put back after it, whatever it holds |
+
 ## What was tried
 
 - **On macOS** with Obsidian 1.15.1 and 1.12.7: a function that gives back a result, one that fails, one that never ends, one that gives back nothing or something that cannot be written as JSON, a run that is stopped, a vault with settings and plugins of its own, settings for a plugin, a function name that is not there, and a site built through vault-to-site.

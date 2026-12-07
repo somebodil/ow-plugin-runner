@@ -27,7 +27,7 @@ The oldest version was 1.6.7 up to owpr 0.4.1, which drove Obsidian through the 
 
 - **Ask Obsidian only through its command line,** and only with commands it documents in its help. Nothing of its page, nothing of its developer tools, no object of its own.
 - **Everything that Obsidian does not promise has an answer for when it is missing:** a plain sentence for the one who runs it and the right number to end with. Never a wait without end, and never a run that says it went well when it cannot know.
-- **A new use of something Obsidian does not promise is written into the table below,** with what happens without it, and is tried with the oldest version before it is kept.
+- **A new use of something Obsidian does not promise is written into the table below,** with what happens without it, and into the table of the README ([What a new Obsidian can break](README.md#what-a-new-obsidian-can-break)), with the versions and how likely a new Obsidian is to change it. It is tried with the oldest version before it is kept.
 
 ## What is used that Obsidian does not promise
 
