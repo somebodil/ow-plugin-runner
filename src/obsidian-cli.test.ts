@@ -124,11 +124,14 @@ describe("ask", () => {
     assert.equal(said.late, false);
     assert.match(said.out, /out/);
     assert.match(said.out, /err/);
-    const late = await ask("/bin/sh", ["-c", "sleep 5"], {}, 50);
+    // A shell that waits for a program of its own, which holds its output open after the shell is ended
+    const from = Date.now();
+    const late = await ask("/bin/sh", ["-c", "sleep 5; true"], {}, 50);
     assert.equal(late.late, true);
     const ending = new AbortController();
-    const asked = ask("/bin/sh", ["-c", "sleep 5"], {}, 5000, ending.signal);
+    const asked = ask("/bin/sh", ["-c", "sleep 5; true"], {}, 5000, ending.signal);
     ending.abort();
     assert.deepEqual(await asked, { out: "", code: null, late: false });
+    assert.ok(Date.now() - from < 2000, "not held up by what the shell started");
   });
 });

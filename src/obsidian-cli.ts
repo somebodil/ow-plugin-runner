@@ -86,7 +86,11 @@ export function ask(program: string, args: readonly string[], env: NodeJS.Proces
     };
     child.stdout.on("data", take);
     child.stderr.on("data", take);
-    const end = (): void => void child.kill("SIGKILL");
+    let ended = false;
+    const end = (): void => {
+      ended = true;
+      child.kill("SIGKILL");
+    };
     const timer = setTimeout(() => {
       late = true;
       end();
@@ -98,6 +102,12 @@ export function ask(program: string, args: readonly string[], env: NodeJS.Proces
       resolve(answer);
     };
     child.on("error", (error) => done({ out: `${out}${error.message}`, code: null, late }));
+    // What it wrote is whole when its output is closed. Ended here, it is not waited for: a program it started may hold its output open.
+    child.on("exit", () => {
+      if (ended) {
+        done({ out, code: null, late });
+      }
+    });
     child.on("close", (code) => done({ out, code, late }));
   });
 }
