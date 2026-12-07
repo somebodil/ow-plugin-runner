@@ -42,7 +42,7 @@ export interface Options {
   show: boolean;
 }
 
-export type Parsed =
+type Parsed =
   | { kind: "run"; options: Options }
   | { kind: "resolve-version"; version: string }
   | { kind: "install"; options: Options }
@@ -121,7 +121,7 @@ const LONGEST_TIMEOUT = 2_147_483;
 const FUNCTION = /^(?:window\.)?([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)$/;
 
 /** The name of a function on the window without `window.` before it, or null when it is not such a name */
-export function functionName(text: string): string | null {
+function functionName(text: string): string | null {
   return FUNCTION.exec(text.trim())?.[1] ?? null;
 }
 

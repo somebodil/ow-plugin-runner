@@ -145,7 +145,7 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
   }
   const realVault = await realpath(vault);
 
-  const args = Object.keys(options.args).length === 0 ? null : { ...options.args };
+  const args = Object.keys(options.args).length === 0 ? null : options.args;
   const configDir = ".obsidian";
   const pluginsDir = join(vault, configDir, "plugins");
   const sourceOf = (spec: string): PluginSource => {
@@ -284,7 +284,7 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
           ),
       ),
     );
-    if ((before[places.indexOf(socket.place)] ?? null) !== null) {
+    if (socket.tookOver) {
       io.say(`An Obsidian listened for its command line at ${socket.place} before this run, which took that over. An Obsidian that is open answers obsidian-cli again when it is started anew.`);
     }
 

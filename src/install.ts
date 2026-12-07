@@ -30,8 +30,8 @@ export function programOfApp(path: string, platform: string = process.platform):
 }
 
 /** The command line of Obsidian, which lies next to its program from Obsidian 1.12.7 on */
-export function cliOf(program: string, platform: string = process.platform): string {
-  return join(dirname(program), platform === "win32" ? "obsidian-cli.exe" : "obsidian-cli");
+export function cliOf(program: string): string {
+  return join(dirname(program), "obsidian-cli");
 }
 
 function run(command: string, args: string[]): Promise<void> {

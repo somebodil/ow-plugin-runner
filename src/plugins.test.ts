@@ -126,6 +126,52 @@ describe("placePlugin", () => {
     }
   });
 
+  it("with a token, fetches the files of a release through the API, also at the same time", async () => {
+    const work = await mkdtemp(join(tmpdir(), "owpr-test-"));
+    try {
+      const assets = "https://api.github.com/repos/o/r/releases/assets/";
+      const files: Record<string, string> = { "manifest.json": JSON.stringify({ id: "not-public" }), "main.js": "x", "styles.css": "a{}" };
+      let open = 0;
+      let most = 0;
+      const api = (async (url: string, init?: RequestInit) => {
+        assert.equal(new Headers(init?.headers).get("authorization"), "Bearer secret");
+        if (url === "https://api.github.com/repos/o/r/releases/tags/1.0.0") {
+          return new Response(JSON.stringify({ assets: Object.keys(files).map((name) => ({ name, url: assets + name })) }), { status: 200 });
+        }
+        most = Math.max(most, ++open);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        open--;
+        return new Response(files[url.slice(assets.length)], { status: 200 });
+      }) as unknown as typeof fetch;
+      const placed = await placePlugin({ kind: "release", owner: "o", repo: "r", tag: "1.0.0" }, join(work, "plugins"), work, api, "secret");
+      assert.equal(placed.id, "not-public");
+      assert.equal(await readFile(join(placed.folder, "styles.css"), "utf8"), "a{}");
+      assert.equal(most, 3);
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  });
+
+  it("with a token, says of the first file what is wrong with it: not in the release, or not fetched", async () => {
+    const work = await mkdtemp(join(tmpdir(), "owpr-test-"));
+    try {
+      // A release that has only these files, each of which answers with this status
+      const release = (names: string[], status: number): typeof fetch =>
+        ((url: string) =>
+          Promise.resolve(
+            url.endsWith("/releases/latest")
+              ? new Response(JSON.stringify({ assets: names.map((name) => ({ name, url: "https://api.github.com/assets/" + name })) }), { status: 200 })
+              : new Response("{}", { status }),
+          )) as unknown as typeof fetch;
+      const source = { kind: "release", owner: "o", repo: "r", tag: null } as const;
+      await assert.rejects(placePlugin(source, join(work, "plugins"), work, release(["manifest.json"], 200), "secret"), /^Error: The plugin o\/r has no main\.js in its release\.$/);
+      await assert.rejects(placePlugin(source, join(work, "plugins"), work, release(["manifest.json"], 403), "secret"), /^Error: manifest\.json of the plugin o\/r could not be fetched \(GitHub answered 403\)\.$/);
+      await assert.rejects(placePlugin(source, join(work, "plugins"), work, release(["manifest.json", "main.js"], 200), "secret"), /has no id/);
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  });
+
   it("uses the plugin the vault has already, and does not take that one away", async () => {
     const work = await mkdtemp(join(tmpdir(), "owpr-test-"));
     try {

@@ -105,12 +105,12 @@ describe("newSocket", () => {
       const first = await listen();
       const was = await identityOf(place);
       assert.notEqual(was, null);
-      assert.deepEqual(await newSocket([place], [null]), { place, identity: was });
+      assert.deepEqual(await newSocket([place], [null]), { place, identity: was, tookOver: false });
       assert.equal(await newSocket([place], [was]), null);
       await new Promise((resolve) => first.close(resolve));
       await rm(place, { force: true });
       const second = await listen();
-      assert.notEqual(await newSocket([place], [was]), null);
+      assert.equal((await newSocket([place], [was]))?.tookOver, true);
       await new Promise((resolve) => second.close(resolve));
     } finally {
       await rm(work, { recursive: true, force: true });
@@ -131,7 +131,13 @@ describe("ask", () => {
     const ending = new AbortController();
     const asked = ask("/bin/sh", ["-c", "sleep 5; true"], {}, 5000, ending.signal);
     ending.abort();
-    assert.deepEqual(await asked, { out: "", code: null, late: false });
+    assert.deepEqual(await asked, { out: "", late: false });
     assert.ok(Date.now() - from < 2000, "not held up by what the shell started");
+  });
+
+  it("reads a letter whole that comes in two pieces", async () => {
+    // The euro sign, written in two parts
+    const said = await ask("/bin/sh", ["-c", "printf '\\342\\202'; sleep 0.1; printf '\\254\\n'"], {}, 5000);
+    assert.equal(said.out, "€\n");
   });
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { chooseScreen, readLine, startArgs } from "./launch.ts";
+import { chooseScreen, readLine, start, startArgs } from "./launch.ts";
 
 describe("chooseScreen", () => {
   it("has only the screen of the computer outside Linux", () => {
@@ -49,5 +49,20 @@ describe("readLine", () => {
     assert.equal(readLine('[12004:1207/102559.874032:INFO:CONSOLE:320] "probe: 3 notes", source: app://obsidian.md/app.js (320)'), "probe: 3 notes");
     assert.equal(readLine('[12004:1207/102559.874032:ERROR:CONSOLE(7)] "Uncaught: no", source: plugin:x (7)'), "ERROR: Uncaught: no");
     assert.equal(readLine("[12004:1207/102558.108999:VERBOSE1:network_delegate.cc(32)] NetworkDelegate::NotifyBeforeURLRequest"), null);
+  });
+});
+
+describe("start", () => {
+  it("passes on each line it writes, with a letter that comes in two pieces read whole", async () => {
+    const lines: string[] = [];
+    // The euro sign, written in two parts
+    const running = start("/bin/sh", ["-c", "printf 'one\\n\\342\\202'; sleep 0.1; printf '\\254 two\\n'; sleep 5"], process.env, (line) => lines.push(line));
+    const end = Date.now() + 3000;
+    while (lines.length < 2 && Date.now() < end) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    await running.stop();
+    assert.deepEqual(lines, ["one", "€ two"]);
+    assert.equal(running.wrote(), "one\n€ two");
   });
 });

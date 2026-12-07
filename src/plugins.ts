@@ -130,19 +130,28 @@ async function fetchRelease(source: { owner: string; repo: string; tag: string |
     throw new Error(`The release of the plugin ${name} could not be read (GitHub answered ${String(reply.status)}).`);
   }
   const release = (await reply.json()) as { assets?: { name: string; url: string }[] };
-  for (const file of FILES) {
-    const asset = release.assets?.find((one) => one.name === file);
-    if (asset === undefined) {
+  // Asked for at the same time, as above. What is wrong is said of the first file it is wrong with.
+  const replies = await Promise.all(
+    FILES.map(async (file) => {
+      const asset = release.assets?.find((one) => one.name === file);
+      if (asset === undefined) {
+        return { file, released: false, status: 0, content: null };
+      }
+      const got = await fetcher(asset.url, { headers: { ...headers, accept: "application/octet-stream" }, redirect: "follow" });
+      return { file, released: true, status: got.status, content: got.ok ? Buffer.from(await got.arrayBuffer()) : null };
+    }),
+  );
+  for (const { file, released, status, content } of replies) {
+    if (!released) {
       if (file === "styles.css") {
         continue;
       }
       throw new Error(`The plugin ${name} has no ${file} in its release.`);
     }
-    const got = await fetcher(asset.url, { headers: { ...headers, accept: "application/octet-stream" }, redirect: "follow" });
-    if (!got.ok) {
-      throw new Error(`${file} of the plugin ${name} could not be fetched (GitHub answered ${String(got.status)}).`);
+    if (content === null) {
+      throw new Error(`${file} of the plugin ${name} could not be fetched (GitHub answered ${String(status)}).`);
     }
-    files.set(file, Buffer.from(await got.arrayBuffer()));
+    files.set(file, content);
   }
   return files;
 }

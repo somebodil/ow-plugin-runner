@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 
 /** How Obsidian gets a screen to draw on */
-export type Screen =
+type Screen =
   /** The screen of the computer: the window is seen */
   | "shown"
   /** A screen that is not there, made for the run (Xvfb) */
@@ -145,13 +145,15 @@ export function start(command: string, args: string[], env: NodeJS.ProcessEnv = 
   const ending = new Promise<string>((resolve) => {
     told = resolve;
   });
-  const take = (chunk: Buffer): void => {
-    const text = chunk.toString();
+  const take = (text: string): void => {
     said = (said + text).slice(-8000);
     const lines = (partial + text).split("\n");
     partial = lines.pop() ?? "";
     lines.filter((one) => one.trim() !== "").forEach(line);
   };
+  // Read as text by each output, so that a letter that comes in two pieces is read whole
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
   child.stdout.on("data", take);
   child.stderr.on("data", take);
   child.on("error", (error) => {

@@ -48,13 +48,14 @@ export const sameIdentity = (a: Identity, b: Identity): boolean => a === b || (a
  * then is new as well.
  *
  * @param before what was at each place before Obsidian was started
- * @returns null as long as there is none
+ * @returns null as long as there is none; `tookOver` is true when an Obsidian listened there before
  */
-export async function newSocket(places: readonly string[], before: readonly Identity[]): Promise<{ place: string; identity: Identity } | null> {
+export async function newSocket(places: readonly string[], before: readonly Identity[]): Promise<{ place: string; identity: Identity; tookOver: boolean } | null> {
   for (const [at, place] of places.entries()) {
+    const was = before[at] ?? null;
     const now = await identityOf(place);
-    if (now !== null && !sameIdentity(now, before[at] ?? null)) {
-      return { place, identity: now };
+    if (now !== null && !sameIdentity(now, was)) {
+      return { place, identity: now, tookOver: was !== null };
     }
   }
   return null;
@@ -63,8 +64,6 @@ export async function newSocket(places: readonly string[], before: readonly Iden
 export interface Answer {
   /** What it wrote, both kinds of output together */
   out: string;
-  /** The number it ended with, or null when it was ended */
-  code: number | null;
   /** True when it took longer than it was given, and was ended */
   late: boolean;
 }
@@ -81,8 +80,11 @@ export function ask(program: string, args: readonly string[], env: NodeJS.Proces
     const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe"], env });
     let out = "";
     let late = false;
-    const take = (chunk: Buffer): void => {
-      out += chunk.toString();
+    // Read as text by each output, so that a letter that comes in two pieces is read whole
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    const take = (chunk: string): void => {
+      out += chunk;
     };
     child.stdout.on("data", take);
     child.stderr.on("data", take);
@@ -101,14 +103,14 @@ export function ask(program: string, args: readonly string[], env: NodeJS.Proces
       signal?.removeEventListener("abort", end);
       resolve(answer);
     };
-    child.on("error", (error) => done({ out: `${out}${error.message}`, code: null, late }));
+    child.on("error", (error) => done({ out: `${out}${error.message}`, late }));
     // What it wrote is whole when its output is closed. Ended here, it is not waited for: a program it started may hold its output open.
     child.on("exit", () => {
       if (ended) {
-        done({ out, code: null, late });
+        done({ out, late });
       }
     });
-    child.on("close", (code) => done({ out, code, late }));
+    child.on("close", () => done({ out, late }));
   });
 }
 
@@ -150,7 +152,7 @@ export function callCode(name: string, args: Record<string, unknown> | null): st
   ].join("");
 }
 
-export type Reply = { ok: true; result: unknown } | { ok: false; error: string };
+type Reply = { ok: true; result: unknown } | { ok: false; error: string };
 
 /** What a marked line in the output of the command line says, or null when there is none */
 export function readReply(out: string): Reply | null {
