@@ -167,6 +167,9 @@ Measured with a function that takes a fifth of a second, with Obsidian in the ca
 | | Start Obsidian, open the vault, trust it, turn the plugin on | The whole run |
 | --- | --- | --- |
 | macOS (a laptop) | 1.2 s | 1.9 s |
+| Linux (a build server of GitHub) | 1.7 to 3.3 s | 3.6 to 5 s |
+
+Most of the rest is Obsidian ending once it is asked to. Obsidian 1.12.7 on Linux does not end when asked, and is ended after five seconds.
 
 **The window.** On Linux there is no window, and nothing has to be installed for one. On macOS the window of Obsidian opens for the time of the run. A plugin that goes by the size of the window finds a small one where there is no screen. For such a plugin, `OWPR_SCREEN=made` gives Obsidian a screen of 1440 by 900 that is made for the run, which needs `Xvfb` to be installed. `--show`, on a computer with a screen, shows the window as it is.
 
@@ -272,6 +275,8 @@ What of this Obsidian does not promise to keep, and what happens without it, is 
 ## What was tried
 
 - **On macOS** with Obsidian 1.15.1 and 1.12.7: a function that gives back a result, one that fails, one that never ends, one that gives back nothing or something that cannot be written as JSON, a run that is stopped, a vault with settings and plugins of its own, settings for a plugin, a function name that is not there, and a site built through vault-to-site.
+- **On Linux on x64,** on the build servers of GitHub, with Obsidian 1.15.1, 1.13.7 and 1.12.7: the same, with a screen made for the run and with none, once without `XDG_RUNTIME_DIR`, and through the action.
+- **Not tried:** Linux on arm64 since 0.5.0, and Windows, which it does not run on.
 
 ## From 0.4 to 0.5
 

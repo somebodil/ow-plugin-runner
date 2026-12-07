@@ -9,7 +9,6 @@ owpr talks to Obsidian through its command line, which Obsidian made for scripts
 | | Oldest that is tried | Also tried | Newest |
 | --- | --- | --- | --- |
 | Linux, x64 (a build server of GitHub) | 1.12.7 | 1.13.7 | the latest, every week |
-| Linux, arm64 | 1.12.7 | | 1.15.1 |
 | macOS | 1.12.7 | | 1.15.1 |
 
 - **Below the oldest.** Obsidian brings its command line (`obsidian-cli`) from its installer 1.12.7 on. owpr does not fetch an older version, and says so of an installed one that has no command line next to its program. Both end with 2.
