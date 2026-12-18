@@ -15,6 +15,7 @@ ow-plugin-runner(명령 `owpr`)에서 AI가 지킬 것과 목록. 사람이 읽�
 - 가장 옛 버전 올리기: 사용자 결정 (묻지 않고 올리지 않음). 올리면 `COMPATIBILITY.md`에 어느 버전이 왜 빠졌는지 적음.
 
 - Node.js가 TypeScript를 그대로 돌림: 작업 중에는 빌드 없음 (패키지의 JavaScript는 pack·install 때 빌드).
+- npm에 올리는 tgz (릴리스 없음): 이 리포를 새로 clone한 폴더에서 `npm ci` 뒤 `npm pack`. `node bin/owpr.js --version`이 올릴 버전인지 확인.
 - 동작을 바꾸면 README의 그 설명과 「What it rests on」, 「What was tried」를 맞춤.
 
 목록:
