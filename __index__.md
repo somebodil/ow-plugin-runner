@@ -2,20 +2,11 @@
 type: meta
 ---
 
-ow-plugin-runner(명령 `owpr`)에서 AI가 지킬 것과 목록. 사람이 읽는 설명: `README.md`.
+## 규칙
 
-**Obsidian 버전 하위호환 유지 (항상).** 약속한 가장 옛 버전(`COMPATIBILITY.md`)부터 최신까지 모두 동작, 테스트에서 버전이나 시험할 것을 빼서 통과시키지 않음.
-
-- 고치기 전: `COMPATIBILITY.md`.
-- 코드: 버전 번호가 아니라 그 기능이 있는지(어떤 모양인지)로 가름. 보장되지 않는 것을 새로 쓰면 없을 때의 동작(다른 길, 또는 분명한 메시지와 맞는 종료 코드)을 넣고 `COMPATIBILITY.md`의 표에 더함.
-- 커밋 전: `npm run check`, `npm run e2e`(테스트가 도는 가장 옛 버전과 `latest`, `OBSIDIAN_VERSION=<버전>`, Linux). 시간에 기댄 테스트의 실패는 다른 Obsidian 없이 다시 돌려 판단.
-- push한 뒤: GitHub Actions (`gh run list`). 매주 최신 Obsidian으로 도는 실행이 실패해 있으면 알리고 고침.
-- 가장 옛 버전 올리기: 사용자 결정. 올리면 `COMPATIBILITY.md`에 어느 버전이 왜 빠졌는지.
-- Node.js가 TypeScript를 그대로 돌림: 작업 중 빌드 없음.
 - npm에 올리는 tgz (GitHub 릴리스 없음): 새로 clone한 폴더에서 `npm ci` 뒤 `npm pack`, `node bin/owpr.js --version`이 올릴 버전인지 확인.
-- 동작을 바꾸면 README의 그 설명과 「What it rests on」, 「What was tried」를 맞춤.
 
-목록:
+## 목록
 
 - `src/`: 프로그램 코드와 단위 테스트 (명령줄 인자, Obsidian 받기·띄우기, 공식 CLI 부르기, 플러그인, 시험용 vault, 실행).
 - `bin/`: 명령 `owpr`의 입구 (`owpr.js`).
