@@ -4,7 +4,6 @@ type: meta
 
 ## 규칙
 
-- 모든 Obsidian 버전과의 약속은 `COMPATIBILITY.md`: 먼저 읽고, 고치면 가장 옛 버전과 `latest`에서 e2e (`OBSIDIAN_VERSION`으로 고름, Linux. 시간 탓으로 보이는 실패는 다른 Obsidian을 끄고 한 번 더). 지원을 끊는 버전은 묻고 정함.
 - npm에 올리는 tgz (GitHub 릴리스 없음): 새로 clone한 폴더에서 `npm ci` 뒤 `npm pack`, `node bin/owpr.js --version`이 올릴 버전인지 확인.
 
 ## 목록
