@@ -171,14 +171,6 @@ export function start(command: string, args: string[], env: NodeJS.ProcessEnv, l
   };
   read(child.stdout);
   read(child.stderr);
-  child.on("error", (error) => {
-    ended = `It could not be started: ${error.message}`;
-    told(ended);
-  });
-  child.on("exit", (code, signal) => {
-    ended = `It ended with ${signal ?? String(code)}.${said.trim() === "" ? "" : " It wrote: " + said.trim().slice(-1500)}`;
-    told(ended);
-  });
   const signal = (name: NodeJS.Signals): void => {
     if (child.pid !== undefined) {
       try {
@@ -188,6 +180,16 @@ export function start(command: string, args: string[], env: NodeJS.ProcessEnv, l
       }
     }
   };
+  child.on("error", (error) => {
+    ended = `It could not be started: ${error.message}`;
+    told(ended);
+  });
+  child.on("exit", (code, by) => {
+    // A helper that outlives it would make the folder of the run again after it was removed
+    signal("SIGKILL");
+    ended = `It ended with ${by ?? String(code)}.${said.trim() === "" ? "" : " It wrote: " + said.trim().slice(-1500)}`;
+    told(ended);
+  });
   return {
     ended: () => ended,
     ending,

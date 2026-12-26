@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { chooseScreen, readLine, start, startArgs } from "./launch.ts";
 
@@ -64,6 +68,23 @@ describe("start", () => {
     await running.stop();
     assert.deepEqual(lines, ["one", "€ two"]);
     assert.equal(running.wrote(), "one\n€ two");
+  });
+
+  it("ends what it started along with it, also what does not end when asked to", async () => {
+    const work = await mkdtemp(join(tmpdir(), "owpr-test-"));
+    try {
+      const [ready, late] = [join(work, "ready"), join(work, "late")];
+      // A helper that does not hear the signal, and would leave a file a moment after the program has ended
+      const running = start("/bin/sh", ["-c", `(trap '' TERM; : > "${ready}"; sleep 0.5; : > "${late}") & wait`], process.env, () => undefined);
+      while (!existsSync(ready)) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      await running.stop();
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      assert.equal(existsSync(late), false);
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
   });
 
   it("keeps the lines of its two outputs apart, and passes on a last line without an end", async () => {
