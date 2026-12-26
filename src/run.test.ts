@@ -114,6 +114,23 @@ describe("run, up to the start of Obsidian", () => {
     }
   });
 
+  it("says so when a part of the vault cannot be put back, and puts the rest back", { skip: process.getuid?.() === 0 }, async () => {
+    const { work, vault, options } = await prepare("probe");
+    const settings = join(vault, ".obsidian");
+    try {
+      await mkdir(settings);
+      await writeFile(join(settings, "app.json"), "mine");
+      // In place of Obsidian: changes the settings, and locks the file
+      await writeFile(join(work, "obsidian"), `#!/bin/sh\necho theirs > "${settings}/app.json"\nchmod 400 "${settings}/app.json"\n`);
+      const said: string[] = [];
+      await assert.rejects(run(options, { ...io(answering({}, [])), say: (text) => said.push(text) }), exitIs(EXIT.obsidian));
+      assert.match(said.join("\n"), /The vault could not be put back as it was: .*app\.json/);
+      assert.deepEqual(await readdir(join(settings, "plugins")), [], "the plugin of the run is gone");
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  });
+
   it("says when Obsidian ends before it opens its command line, and leaves the vault as it was", { timeout: 30_000 }, async () => {
     const { work, vault, options, started } = await prepare("probe");
     try {

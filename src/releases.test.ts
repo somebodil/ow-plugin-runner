@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { assetNames, compareVersions, findAsset, normalVersion, OLDEST, resolveVersion, type Fetch } from "./releases.ts";
+import { assetName, compareVersions, findAsset, normalVersion, OLDEST, refuseTooOld, resolveVersion, type Fetch } from "./releases.ts";
 
 const answering = (answers: Record<string, { status: number; location?: string }>, asked: string[] = []): Fetch => {
   return (url) => {
@@ -17,6 +17,13 @@ describe("compareVersions", () => {
     assert.ok(compareVersions("1.13.0", OLDEST) > 0);
     assert.ok(compareVersions("1.9.9", "1.12.7") < 0);
     assert.ok(compareVersions("2.0.0", "1.99.99") > 0);
+  });
+});
+
+describe("refuseTooOld", () => {
+  it("gives back a version a run works with, and says which are too old", () => {
+    assert.equal(refuseTooOld(OLDEST), OLDEST);
+    assert.throws(() => refuseTooOld("1.12.6"), /1\.12\.7 or newer.*1\.12\.6 is older/);
   });
 });
 
@@ -52,18 +59,17 @@ describe("resolveVersion", () => {
   });
 });
 
-describe("assetNames and findAsset", () => {
+describe("assetName and findAsset", () => {
   it("names the file for each kind of computer", () => {
-    assert.deepEqual(assetNames("1.15.1", "linux", "x64"), ["obsidian-1.15.1.tar.gz"]);
-    assert.deepEqual(assetNames("1.15.1", "linux", "arm64"), ["obsidian-1.15.1-arm64.tar.gz"]);
-    assert.deepEqual(assetNames("1.15.1", "darwin", "arm64"), ["Obsidian-1.15.1.dmg", "Obsidian-1.15.1-universal.dmg"]);
-    assert.throws(() => assetNames("1.15.1", "win32", "x64"), /cannot be fetched for this kind of computer yet/);
+    assert.equal(assetName("1.15.1", "linux", "x64"), "obsidian-1.15.1.tar.gz");
+    assert.equal(assetName("1.15.1", "linux", "arm64"), "obsidian-1.15.1-arm64.tar.gz");
+    assert.equal(assetName("1.15.1", "darwin", "arm64"), "Obsidian-1.15.1.dmg");
+    assert.throws(() => assetName("1.15.1", "win32", "x64"), /cannot be fetched for this kind of computer yet/);
   });
 
-  it("takes the first name that is published", async () => {
-    const base = "https://github.com/obsidianmd/obsidian-releases/releases/download/v1.4.16/";
-    const found = await findAsset("1.4.16", "darwin", "x64", answering({ [base + "Obsidian-1.4.16-universal.dmg"]: { status: 200 } }));
-    assert.deepEqual(found, { name: "Obsidian-1.4.16-universal.dmg", url: base + "Obsidian-1.4.16-universal.dmg" });
+  it("says where the file of a version is that is published", async () => {
+    const url = "https://github.com/obsidianmd/obsidian-releases/releases/download/v1.15.1/Obsidian-1.15.1.dmg";
+    assert.deepEqual(await findAsset("1.15.1", "darwin", "x64", answering({ [url]: { status: 200 } })), { name: "Obsidian-1.15.1.dmg", url });
   });
 
   it("says so when the version is not published", async () => {

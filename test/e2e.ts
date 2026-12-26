@@ -53,12 +53,14 @@ describe("a run in a real Obsidian", { concurrency: false }, () => {
   });
 
   it("calls a function of a plugin, gives it what it was given, waits for its answer, and leaves the vault as it was", async () => {
-    const vault = await newVault("report");
-    const result = await go(vault, { runs: [of("report")], args: { greeting: "hello", n: 3 } });
+    // Names and words as people write them: with spaces, not only Latin letters, quotes, lines, and what a command line could read as a sign of its own
+    const vault = await newVault("보고 report");
+    const args = { greeting: '안녕 "you"\nC:\\new $HOME 😀', n: 3 };
+    const result = await go(vault, { runs: [of("report")], args });
     assert.equal(result.ok, true, JSON.stringify(result.calls));
     // For the one who reads the log of a run: where the time of a run goes on this computer
     console.log(`Obsidian ${result.obsidian}, milliseconds: ${Object.entries(result.timings).map(([name, millis]) => `${name} ${String(millis)}`).join(", ")}`);
-    assert.equal(result.vault, "report");
+    assert.equal(result.vault, "보고 report");
     assert.match(result.obsidian, /^\d+\.\d+\.\d+$/);
     if (process.env.OBSIDIAN_APP === undefined && wantedVersion !== "latest") {
       assert.equal(result.obsidian, wantedVersion);
@@ -66,7 +68,7 @@ describe("a run in a real Obsidian", { concurrency: false }, () => {
     assert.deepEqual(result.plugins, ["runner-probe"]);
     const [call] = result.calls;
     assert.deepEqual([call?.plugin, call?.fn], ["runner-probe", "runnerProbe.report"]);
-    assert.deepEqual(call?.result, { notes: ["Home.md", "Other.md", "Sub/Deep.md"], links: 4, args: { greeting: "hello", n: 3 }, plugins: ["runner-probe"] });
+    assert.deepEqual(call?.result, { notes: ["Home.md", "Other.md", "Sub/Deep.md"], links: 4, args, plugins: ["runner-probe"] });
     // What the function wrote stays; what the run brought does not
     assert.deepEqual((await readdir(vault)).sort(), ["Home.md", "Other.md", "Sub", "probe-report.json"]);
   });

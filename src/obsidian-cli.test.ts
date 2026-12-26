@@ -61,6 +61,8 @@ describe("readReply", () => {
   it("finds the marked line among what the command line writes around it", () => {
     assert.deepEqual(readReply(`=> ${MARK}{"ok":true,"result":[1,2]}\n`), { ok: true, result: [1, 2] });
     assert.deepEqual(readReply(`some words\n=> ${MARK}{"ok":false,"error":"x"}`), { ok: false, error: "x" });
+    // The words of the mark in what a function gave back are its own
+    assert.deepEqual(readReply(`=> ${MARK}${JSON.stringify({ ok: true, result: `said ${MARK}{}` })}\n`), { ok: true, result: `said ${MARK}{}` });
   });
 
   it("gives null where there is no line it understands", () => {

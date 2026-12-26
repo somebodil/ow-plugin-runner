@@ -84,12 +84,15 @@ export function readLine(line: string): string | null {
   return level === "INFO" ? said : `${level ?? ""}: ${said}`;
 }
 
+/** How long the screen made for a run may take to start */
+const SCREEN_LIMIT = 10_000;
+
 /**
  * Makes a screen that is not there, and says its name as soon as it is
  * ready. Started here and not through `xvfb-run`, which waits three seconds
  * every time whether the screen is ready or not.
  */
-export function makeScreen(within = 10_000): Promise<{ display: string; stop(): void }> {
+export function makeScreen(): Promise<{ display: string; stop(): void }> {
   return new Promise((resolve, reject) => {
     // The screen writes its number to the fourth channel when it listens: any number that is free
     const child = spawn("Xvfb", ["-displayfd", "3", "-screen", "0", "1440x900x24", "-nolisten", "tcp"], { stdio: ["ignore", "ignore", "ignore", "pipe"] });
@@ -97,7 +100,7 @@ export function makeScreen(within = 10_000): Promise<{ display: string; stop(): 
     const late = setTimeout(() => {
       child.kill("SIGKILL");
       reject(new Error("The screen for the run (Xvfb) did not start."));
-    }, within);
+    }, SCREEN_LIMIT);
     child.on("error", (error) => {
       clearTimeout(late);
       reject(new Error(`The screen for the run (Xvfb) could not be started: ${error.message}`));
@@ -135,7 +138,7 @@ const GRACE = 5000;
  *
  * @param line told every line it writes
  */
-export function start(command: string, args: string[], env: NodeJS.ProcessEnv = process.env, line: (text: string) => void = () => undefined): Running {
+export function start(command: string, args: string[], env: NodeJS.ProcessEnv, line: (text: string) => void): Running {
   // A group of its own, so that the helpers of the browser end with it
   const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], detached: true, env });
   let said = "";

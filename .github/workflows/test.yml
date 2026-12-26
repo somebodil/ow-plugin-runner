@@ -21,8 +21,8 @@ jobs:
   unit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm ci
@@ -46,13 +46,17 @@ jobs:
             screen: none
             runtime: unset
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - id: version
-        run: echo "version=$(node bin/owpr.js resolve-version "${{ matrix.version }}")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+        env:
+          WANTED: ${{ matrix.version }}
+        run: |
+          version=$(node bin/owpr.js resolve-version "$WANTED")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
         with:
           path: ~/.owpr
           key: obsidian-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.version }}
@@ -74,7 +78,7 @@ jobs:
   action:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: A vault
         run: |
           mkdir -p vault/Sub

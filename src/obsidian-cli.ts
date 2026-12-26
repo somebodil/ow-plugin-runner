@@ -156,7 +156,8 @@ type Reply = { ok: true; result: unknown } | { ok: false; error: string };
 
 /** What a marked line in the output of the command line says, or null when there is none */
 export function readReply(out: string): Reply | null {
-  const at = out.lastIndexOf(MARK);
+  // The first one: what a function gives back may hold the same words
+  const at = out.indexOf(MARK);
   if (at === -1) {
     return null;
   }

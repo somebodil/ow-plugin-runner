@@ -31,6 +31,14 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
+/** Gives back the version, or throws when it is too old for a run */
+export function refuseTooOld(version: string): string {
+  if (compareVersions(version, OLDEST) < 0) {
+    throw new Error(`owpr runs Obsidian ${OLDEST} or newer, which brings the command line owpr talks to it through. ${version} is older.`);
+  }
+  return version;
+}
+
 /** `1.15.1` from `1.15.1` or `v1.15.1`. Null for what is not a version. */
 export function normalVersion(text: string): string | null {
   const found = /^v?(\d+\.\d+\.\d+)$/.exec(text.trim());
@@ -58,37 +66,28 @@ export async function resolveVersion(wanted: string, fetcher: Fetch): Promise<st
   return version;
 }
 
-/**
- * The names the file of a version can have, most likely first. The name for
- * macOS has changed over the years, so more than one is tried.
- */
-export function assetNames(version: string, platform: string, arch: string): string[] {
+/** The name of the file a version comes as for a kind of computer */
+export function assetName(version: string, platform: string, arch: string): string {
   if (platform === "linux") {
     if (arch === "arm64") {
-      return [`obsidian-${version}-arm64.tar.gz`];
+      return `obsidian-${version}-arm64.tar.gz`;
     }
     if (arch === "x64") {
-      return [`obsidian-${version}.tar.gz`];
+      return `obsidian-${version}.tar.gz`;
     }
   }
   if (platform === "darwin") {
-    return [`Obsidian-${version}.dmg`, `Obsidian-${version}-universal.dmg`];
+    return `Obsidian-${version}.dmg`;
   }
   throw new Error(`Obsidian cannot be fetched for this kind of computer yet (${platform}, ${arch}). Use --obsidian-app with an Obsidian that is installed.`);
 }
 
-function assetUrl(version: string, name: string): string {
-  return `${RELEASES}/download/v${version}/${name}`;
-}
-
-/** The file of a version that is there: the first of its possible names that GitHub has */
+/** The file of a version for a kind of computer, when GitHub has it */
 export async function findAsset(version: string, platform: string, arch: string, fetcher: Fetch): Promise<{ name: string; url: string }> {
-  for (const name of assetNames(version, platform, arch)) {
-    const url = assetUrl(version, name);
-    const reply = await fetcher(url, { method: "HEAD", redirect: "follow" });
-    if (reply.ok) {
-      return { name, url };
-    }
+  const name = assetName(version, platform, arch);
+  const url = `${RELEASES}/download/v${version}/${name}`;
+  if ((await fetcher(url, { method: "HEAD", redirect: "follow" })).ok) {
+    return { name, url };
   }
   throw new Error(`Obsidian ${version} is not published for this kind of computer (${platform}, ${arch}), or there is no such version. See ${RELEASES}.`);
 }

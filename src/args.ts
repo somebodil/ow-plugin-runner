@@ -42,6 +42,9 @@ export interface Options {
   show: boolean;
 }
 
+/** The words of what was thrown */
+export const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
 type Parsed =
   | { kind: "run"; options: Options }
   | { kind: "resolve-version"; version: string }
@@ -238,7 +241,7 @@ export function parseArgs(argv: readonly string[], readJson: (path: string) => u
           try {
             read = readJson(file);
           } catch (error) {
-            throw new Error(`"${file}" could not be read as JSON: ${error instanceof Error ? error.message : String(error)}`);
+            throw new Error(`"${file}" could not be read as JSON: ${wordsOf(error)}`);
           }
           if (typeof read !== "object" || read === null || Array.isArray(read)) {
             throw new Error(`"${file}" has to hold an object, as {"key": "value"}.`);
@@ -282,7 +285,7 @@ export function parseArgs(argv: readonly string[], readJson: (path: string) => u
           throw new Error(`"${flag}" is not an option. See --help.`);
       }
     } catch (error) {
-      return { kind: "error", message: error instanceof Error ? error.message : String(error) };
+      return { kind: "error", message: wordsOf(error) };
     }
   }
   return { kind, options };

@@ -30,7 +30,6 @@ owpr is not made by Obsidian, nor endorsed or supported by it. Obsidian is not p
 - [What it rests on](#what-it-rests-on)
 - [What was tried](#what-was-tried)
 - [From 0.4 to 0.5](#from-04-to-05)
-- [Its first name](#its-first-name)
 - [Development](#development)
 
 ## Install
@@ -185,7 +184,7 @@ jobs:
   run:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: somebodil/ow-plugin-runner@main
         with:
           vault: .
@@ -256,7 +255,7 @@ owpr --vault notes --trust --run owner/my-plugin myPlugin.export --arg to=out
 | | |
 | --- | --- |
 | **Where** | On the window, under a name of the plugin's own. Put it there in `onload`, and take it away in `onunload`. |
-| **What it is given** | One object: what the run was given with `--arg` and `--args-file`. Nothing, when the run was given nothing. |
+| **What it is given** | One object: what the run was given with `--arg` and `--args-file`. Nothing, when the run was given nothing. On Linux it can be about 128 KB at most, the longest a program can be told there: name a file for more. |
 | **When it is done** | When the promise it gives back is kept. The run waits for it, up to `--timeout`. |
 | **What comes of it** | What the promise is kept with, which has to be something that can be written as JSON. It is printed, and is `result` in the result of the run. |
 | **When it fails** | When it throws, or its promise is broken. The message of the error is printed, and the run ends with 1. |
@@ -279,8 +278,6 @@ What of this Obsidian does not promise to keep, and what happens without it, is 
 
 ### What a new Obsidian can break
 
-owpr needs Obsidian 1.12.7 or later from 0.5.0 on: the first installer that brings `obsidian-cli`. Up to 0.4.1 it needed 1.6.7 or later, and drove Obsidian through the port of its developer tools.
-
 Where one of these breaks, the run ends with a number that is not 0 and says why: it does not wait without end, and it does not say that it went well. A plugin it runs is not touched: only a run through owpr stops. Every run of the tests uses all of them, with the latest Obsidian every week.
 
 | What | Promised by Obsidian | Obsidian | Risk with a new Obsidian | When it breaks |
@@ -297,8 +294,8 @@ Where one of these breaks, the run ends with a number that is not 0 and says why
 
 ## What was tried
 
-- **On macOS** with Obsidian 1.15.1 and 1.12.7: a function that gives back a result, one that fails, one that never ends, one that gives back nothing or something that cannot be written as JSON, a run that is stopped, a vault with settings and plugins of its own, settings for a plugin, a function name that is not there, and a site built through vault-to-site.
-- **On Linux on x64,** on the build servers of GitHub, with Obsidian 1.15.1, 1.13.7 and 1.12.7: the same, with a screen made for the run and with none, once without `XDG_RUNTIME_DIR`, and through the action.
+- **On macOS** with Obsidian 1.16.2 and 1.12.7: a function that gives back a result, one that fails, one that never ends, one that gives back nothing or something that cannot be written as JSON, a run that is stopped, a vault with settings and plugins of its own, settings for a plugin, a function name that is not there, and a site built through vault-to-site.
+- **On Linux on x64,** on the build servers of GitHub, with Obsidian 1.16.2, 1.13.7 and 1.12.7: the same, with a screen made for the run and with none, once without `XDG_RUNTIME_DIR`, and through the action.
 - **On Linux on arm64,** on a tablet, with Obsidian 1.15.1 and 1.12.7: the same, with no screen, and once without `XDG_RUNTIME_DIR`.
 - **Not tried:** Windows, which it does not run on.
 
@@ -310,10 +307,6 @@ Where one of these breaks, the run ends with a number that is not 0 and says why
 - **New:** `--trust`, which a run needs.
 - **Obsidian 1.12.7 or newer.** Older versions have no command line.
 - **On GitHub Actions** the inputs `plugins` and `commands` are now `runs`, and `trust` is needed.
-
-## Its first name
-
-Up to 0.3.0 this was the package `obsidian-cmd-runner`. With the name, these changed: the package is `ow-plugin-runner`, and the program is `owpr`; Obsidian is kept in `.owpr` in your home folder, and `.obsidian-cmd` there can be deleted; the environment names `OWPR_CACHE` and `OWPR_SCREEN`. On GitHub Actions, `somebodil/ow-plugin-runner` is the action.
 
 ## Development
 

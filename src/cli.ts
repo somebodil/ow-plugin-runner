@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { HELP, parseArgs } from "./args.ts";
+import { HELP, parseArgs, wordsOf } from "./args.ts";
 import { defaultCacheDir, installObsidian } from "./install.ts";
-import { compareVersions, OLDEST, resolveVersion } from "./releases.ts";
+import { refuseTooOld, resolveVersion } from "./releases.ts";
 import { EXIT, run, RunError, type Io } from "./run.ts";
 
 /** The version of the package, read from its package.json: one folder up, from `src` as from `dist` */
@@ -28,7 +28,7 @@ export async function main(argv: readonly string[]): Promise<number> {
         process.stdout.write((await resolveVersion(parsed.version, fetch)) + "\n");
         return EXIT.ok;
       } catch (error) {
-        say(error instanceof Error ? error.message : String(error));
+        say(wordsOf(error));
         return EXIT.usage;
       }
     case "install":
@@ -74,7 +74,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     }
     return result.ok ? EXIT.ok : EXIT.failed;
   } catch (error) {
-    say(error instanceof Error ? error.message : String(error));
+    say(wordsOf(error));
     return error instanceof RunError ? error.exit : EXIT.failed;
   } finally {
     process.off("SIGINT", onSignal);
@@ -99,19 +99,15 @@ async function install(wanted: string, cacheDir: string, say: (text: string) => 
       say("The install was stopped.");
       return EXIT.stopped;
     }
-    say(error instanceof Error ? error.message : String(error));
+    say(wordsOf(error));
     return exit;
   };
   try {
     let version: string;
     try {
-      version = await resolveVersion(wanted, fetcher);
+      version = refuseTooOld(await resolveVersion(wanted, fetcher));
     } catch (error) {
       return tell(error, EXIT.usage);
-    }
-    if (compareVersions(version, OLDEST) < 0) {
-      say(`owpr runs Obsidian ${OLDEST} or newer, which brings the command line owpr talks to it through. ${version} is older.`);
-      return EXIT.usage;
     }
     try {
       const installed = await installObsidian(version, cacheDir, fetcher, say);

@@ -41,26 +41,38 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    # What the workflow gives comes to the shell in its environment, never as part of the script: it would be run as code there
+    - uses: actions/setup-node@v7
       with:
         node-version: 24
+        # This only runs owpr: the packages of the repository it is used in are not its business
+        package-manager-cache: false
     - id: version
       shell: bash
-      run: echo "version=$(node "$GITHUB_ACTION_PATH/bin/owpr.js" resolve-version "${{ inputs.obsidian-version }}")" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@v4
+      env:
+        INPUT_VERSION: ${{ inputs.obsidian-version }}
+      run: |
+        version=$(node "$GITHUB_ACTION_PATH/bin/owpr.js" resolve-version "$INPUT_VERSION")
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v6
       with:
         path: ~/.owpr
         key: obsidian-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.version }}
     - id: run
       shell: bash
       env:
+        INPUT_VAULT: ${{ inputs.vault }}
+        INPUT_VERSION: ${{ steps.version.outputs.version }}
         INPUT_RUNS: ${{ inputs.runs }}
+        INPUT_TRUST: ${{ inputs.trust }}
         INPUT_SETTINGS: ${{ inputs.settings }}
         INPUT_ARGS: ${{ inputs.args }}
+        INPUT_TIMEOUT: ${{ inputs.timeout }}
+        INPUT_VAULT_PLUGINS: ${{ inputs.vault-plugins }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         set -euo pipefail
-        args=(--vault "${{ inputs.vault }}" --obsidian-version "${{ steps.version.outputs.version }}" --timeout "${{ inputs.timeout }}" --json)
+        args=(--vault "$INPUT_VAULT" --obsidian-version "$INPUT_VERSION" --timeout "$INPUT_TIMEOUT" --json)
         while read -r plugin fn more; do
           [ -z "$plugin" ] && continue
           if [ -z "$fn" ] || [ -n "$more" ]; then echo "runs: a line is the plugin and its function, with a space between them: \"$plugin $fn $more\"" >&2; exit 2; fi
@@ -68,7 +80,7 @@ runs:
         done <<< "$INPUT_RUNS"
         while IFS= read -r line; do [ -n "$line" ] && args+=(--settings "$line"); done <<< "$INPUT_SETTINGS"
         if [ -n "$INPUT_ARGS" ]; then printf '%s' "$INPUT_ARGS" > "$RUNNER_TEMP/owpr-args.json"; args+=(--args-file "$RUNNER_TEMP/owpr-args.json"); fi
-        if [ "${{ inputs.trust }}" = "true" ]; then args+=(--trust); fi
-        if [ "${{ inputs.vault-plugins }}" = "false" ]; then args+=(--no-vault-plugins); fi
+        if [ "$INPUT_TRUST" = "true" ]; then args+=(--trust); fi
+        if [ "$INPUT_VAULT_PLUGINS" = "false" ]; then args+=(--no-vault-plugins); fi
         node "$GITHUB_ACTION_PATH/bin/owpr.js" "${args[@]}" | tee "$RUNNER_TEMP/owpr-result.json"
         { echo "result<<OWPR_EOF"; cat "$RUNNER_TEMP/owpr-result.json"; echo "OWPR_EOF"; } >> "$GITHUB_OUTPUT"

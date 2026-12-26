@@ -2,13 +2,13 @@ import { randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
-import type { Options } from "./args.ts";
+import { wordsOf, type Options } from "./args.ts";
 import { cliOf, defaultCacheDir, installObsidian, programOfApp, resolveVersionKept, workDir } from "./install.ts";
 import { chooseScreen, makeScreen, readLine, start, startArgs, type Running } from "./launch.ts";
 import { ask, callCode, errorIn, hasCode, identityOf, newSocket, readReply, sameIdentity, socketPlaces, versionIn, type Answer, type Identity } from "./obsidian-cli.ts";
 import { parsePlugin, placePlugin, removePlaced, type Placed, type PluginSource } from "./plugins.ts";
-import { compareVersions, OLDEST } from "./releases.ts";
-import { keepSettings, prepareProfile, restoreSettings, type Kept } from "./vault.ts";
+import { OLDEST, refuseTooOld } from "./releases.ts";
+import { keepSettings, prepareProfile, restoreSettings, SETTINGS_FOLDER, type Kept } from "./vault.ts";
 
 /** How a run can end. The number is what the program ends with. */
 export const EXIT = { ok: 0, failed: 1, usage: 2, obsidian: 3, timeout: 124, stopped: 130 } as const;
@@ -59,7 +59,7 @@ export interface Io {
 const endWith =
   (exit: number) =>
   (error: unknown): never => {
-    throw new RunError(error instanceof Error ? error.message : String(error), exit);
+    throw new RunError(wordsOf(error), exit);
   };
 
 const isFolder = (path: string): boolean => existsSync(path) && statSync(path).isDirectory();
@@ -146,8 +146,7 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
   const realVault = await realpath(vault);
 
   const args = Object.keys(options.args).length === 0 ? null : options.args;
-  const configDir = ".obsidian";
-  const pluginsDir = join(vault, configDir, "plugins");
+  const pluginsDir = join(vault, SETTINGS_FOLDER, "plugins");
   const sourceOf = (spec: string): PluginSource => {
     try {
       return parsePlugin(spec, isFolder);
@@ -193,10 +192,7 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
       }
     } else {
       const cache = options.cacheDir ?? defaultCacheDir(io.env);
-      const version = await lap("resolve", () => resolveVersionKept(options.obsidianVersion, cache, fetcher)).catch(endWith(EXIT.usage));
-      if (compareVersions(version, OLDEST) < 0) {
-        throw new RunError(`owpr runs Obsidian ${OLDEST} or newer, which brings the command line owpr talks to it through. ${version} is older.`, EXIT.usage);
-      }
+      const version = await lap("resolve", async () => refuseTooOld(await resolveVersionKept(options.obsidianVersion, cache, fetcher))).catch(endWith(EXIT.usage));
       const installed = await lap("fetch", () => installObsidian(version, cache, fetcher, io.say)).catch(endWith(EXIT.obsidian));
       program = installed.program;
       io.say(`Obsidian ${version}${installed.fromCache ? " (kept from before)" : ""}`);
@@ -209,7 +205,7 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
       );
     }
 
-    kept = await keepSettings(vault, configDir);
+    kept = await keepSettings(vault);
     if (!options.vaultPlugins && kept.files.has(ENABLED_PLUGINS)) {
       // Obsidian turns on what this list names. Emptied for the run, and put back after it.
       await writeFile(join(kept.folder, ENABLED_PLUGINS), "[]");
@@ -424,20 +420,22 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
     asking.abort();
     await running?.stop();
     made?.stop();
+    // One thing that cannot be put back does not keep the rest from it, and is not passed over in silence
+    const notPutBack = (error: unknown): void => io.say(`The vault could not be put back as it was: ${wordsOf(error)}`);
     // The settings of a plugin of the vault are its owner's: put back also when the rest is left
     for (const { file, before } of own) {
-      await (before === null ? rm(file, { force: true }) : writeFile(file, before)).catch(() => undefined);
+      await (before === null ? rm(file, { force: true }) : writeFile(file, before)).catch(notPutBack);
     }
     if (!options.keep) {
-      await removePlaced(placed).catch(() => undefined);
+      await removePlaced(placed).catch(notPutBack);
       if (kept !== null) {
-        await restoreSettings(kept).catch(() => undefined);
+        await restoreSettings(kept).catch(notPutBack);
       }
     } else if (kept !== null && !options.vaultPlugins) {
       // Also when the rest is left: the list of the vault's own plugins was emptied only for the run
       const list = kept.files.get(ENABLED_PLUGINS);
       if (list !== undefined) {
-        await writeFile(join(kept.folder, ENABLED_PLUGINS), list).catch(() => undefined);
+        await writeFile(join(kept.folder, ENABLED_PLUGINS), list).catch(notPutBack);
       }
     }
     if (profile !== null) {

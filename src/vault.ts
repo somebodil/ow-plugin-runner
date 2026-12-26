@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+/** The folder in which a vault keeps its settings */
+export const SETTINGS_FOLDER = ".obsidian";
+
 /** The id Obsidian knows a vault by in its list. Any 16 signs will do; the same folder gets the same. */
 export function vaultId(path: string): string {
   return createHash("sha256").update(path).digest("hex").slice(0, 16);
@@ -39,8 +42,8 @@ export interface Kept {
   files: Map<string, Buffer>;
 }
 
-export async function keepSettings(vault: string, configDir = ".obsidian"): Promise<Kept> {
-  const folder = join(vault, configDir);
+export async function keepSettings(vault: string): Promise<Kept> {
+  const folder = join(vault, SETTINGS_FOLDER);
   const kept: Kept = { folder, hadFolder: await isThere(folder), hadPlugins: await isThere(join(folder, "plugins")), files: new Map() };
   if (!kept.hadFolder) {
     return kept;
@@ -94,8 +97,7 @@ export async function restoreSettings(kept: Kept): Promise<void> {
   }
 }
 
-/** Makes the folder of a run for what Obsidian keeps about itself, with the vault to open in it */
+/** Puts into the folder of a run what Obsidian keeps about itself, with the vault to open in it */
 export async function prepareProfile(profile: string, vault: string, now: number): Promise<void> {
-  await mkdir(profile, { recursive: true });
   await writeFile(join(profile, "obsidian.json"), vaultList(vault, now));
 }
