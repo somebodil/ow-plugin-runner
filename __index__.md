@@ -2,10 +2,6 @@
 type: meta
 ---
 
-## 규칙
-
-- npm에 올리는 tgz (GitHub 릴리스 없음): 새로 clone한 폴더에서 `npm ci` 뒤 `npm pack`, `node bin/owpr.js --version`이 올릴 버전인지 확인.
-
 ## 목록
 
 - `src/`: 프로그램 코드와 단위 테스트 (명령줄 인자, Obsidian 받기·띄우기, 공식 CLI 부르기, 플러그인, 시험용 vault, 실행).
