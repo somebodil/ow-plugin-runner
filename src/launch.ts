@@ -196,7 +196,7 @@ export function start(command: string, args: string[], env: NodeJS.ProcessEnv, l
     wrote: () => said.trim().slice(-1500),
     stop: () =>
       new Promise((resolve) => {
-        if (child.exitCode !== null || child.signalCode !== null || ended !== null) {
+        if (ended !== null) {
           resolve();
           return;
         }

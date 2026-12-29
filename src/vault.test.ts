@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -40,6 +40,26 @@ describe("keepSettings and restoreSettings", () => {
       assert.equal(await readFile(join(folder, "app.json"), "utf8"), "same");
       assert.deepEqual((await readdir(folder)).sort(), ["app.json", "plugins", "workspace.json"]);
       assert.equal(await readFile(join(folder, "plugins", "mine", "data.json"), "utf8"), "{}");
+    } finally {
+      await rm(vault, { recursive: true, force: true });
+    }
+  });
+
+  it("puts back a file that is a link to one kept elsewhere, and leaves the link", async () => {
+    const vault = await temp();
+    try {
+      const [own, link] = [join(vault, "own.json"), join(vault, ".obsidian", "community-plugins.json")];
+      await mkdir(join(vault, ".obsidian"));
+      await writeFile(own, "mine");
+      await symlink(own, link);
+      await symlink(join(vault, "nowhere"), join(vault, ".obsidian", "broken.json"));
+      const kept = await keepSettings(vault);
+      await writeFile(link, "the run's");
+      await writeFile(join(vault, ".obsidian", "broken.json"), "the run's");
+      await restoreSettings(kept);
+      assert.equal(await readFile(own, "utf8"), "mine");
+      assert.ok((await lstat(link)).isSymbolicLink());
+      assert.deepEqual((await readdir(join(vault, ".obsidian"))).sort(), ["broken.json", "community-plugins.json"]);
     } finally {
       await rm(vault, { recursive: true, force: true });
     }

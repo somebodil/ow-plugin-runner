@@ -296,7 +296,7 @@ Where one of these breaks, the run ends with a number that is not 0 and says why
 
 - **On macOS** with Obsidian 1.16.2 and 1.12.7: a function that gives back a result, one that fails, one that never ends, one that gives back nothing or something that cannot be written as JSON, a run that is stopped, a vault with settings and plugins of its own, settings for a plugin, a function name that is not there, and a site built through vault-to-site.
 - **On Linux on x64,** on the build servers of GitHub, with Obsidian 1.16.2, 1.13.7 and 1.12.7: the same, with a screen made for the run and with none, once without `XDG_RUNTIME_DIR`, and through the action.
-- **On Linux on arm64,** on a tablet, with Obsidian 1.15.1 and 1.12.7: the same, with no screen, and once without `XDG_RUNTIME_DIR`.
+- **On Linux on arm64,** on a tablet, with Obsidian 1.15.1 and 1.12.7: the same, with no screen, and once without `XDG_RUNTIME_DIR`. In a container, with Obsidian 1.16.2 and 1.12.7: the tests of `npm run e2e`.
 - **Not tried:** Windows, which it does not run on.
 
 ## From 0.4 to 0.5

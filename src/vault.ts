@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 /** The folder in which a vault keeps its settings */
@@ -27,6 +27,13 @@ export const isThere = (path: string): Promise<boolean> =>
     () => false,
   );
 
+/** The names of the files that lie directly in a folder. A link to a file is one: what is written to it changes that file. */
+async function filesIn(folder: string): Promise<string[]> {
+  const names = await readdir(folder);
+  const areFiles = await Promise.all(names.map((name) => stat(join(folder, name)).then((found) => found.isFile(), () => false)));
+  return names.filter((_name, at) => areFiles[at]);
+}
+
 /**
  * What Obsidian keeps of a vault in its settings folder, as it was before a
  * run. Obsidian writes there when it opens a vault: which notes are open,
@@ -48,10 +55,8 @@ export async function keepSettings(vault: string): Promise<Kept> {
   if (!kept.hadFolder) {
     return kept;
   }
-  for (const entry of await readdir(folder, { withFileTypes: true })) {
-    if (entry.isFile()) {
-      kept.files.set(entry.name, await readFile(join(folder, entry.name)));
-    }
+  for (const name of await filesIn(folder)) {
+    kept.files.set(name, await readFile(join(folder, name)));
   }
   return kept;
 }
@@ -69,16 +74,15 @@ export async function restoreSettings(kept: Kept): Promise<void> {
     }
     await mkdir(kept.folder, { recursive: true });
   }
-  const found = new Set<string>();
-  for (const entry of await readdir(kept.folder, { withFileTypes: true })) {
-    if (!entry.isFile()) {
-      continue;
-    }
-    found.add(entry.name);
-    const path = join(kept.folder, entry.name);
-    const before = kept.files.get(entry.name);
+  const found = new Set(await filesIn(kept.folder));
+  for (const name of found) {
+    const path = join(kept.folder, name);
+    const before = kept.files.get(name);
     if (before === undefined) {
-      await rm(path, { force: true });
+      // A link that led nowhere before is the user's, also when the run has written the file it leads to
+      if (!(await lstat(path)).isSymbolicLink()) {
+        await rm(path, { force: true });
+      }
     } else if (!before.equals(await readFile(path))) {
       await writeFile(path, before);
     }

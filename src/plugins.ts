@@ -12,7 +12,11 @@ export type PluginSource =
 /** The list Obsidian itself reads to show its community plugins: each with its id and the repository it is fetched from */
 export const COMMUNITY_LIST = "https://raw.githubusercontent.com/obsidianmd/obsidian-releases/HEAD/community-plugins.json";
 
-const REPO = /^([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)\/([A-Za-z0-9._-]+?)$/;
+/** The owner and the name of a repository written as `owner/repo`, or null when it is not one */
+function repositoryIn(text: string): { owner: string; repo: string } | null {
+  const found = /^([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)\/([A-Za-z0-9._-]+)$/.exec(text);
+  return found === null ? null : { owner: found[1] ?? "", repo: found[2] ?? "" };
+}
 
 /** The files Obsidian takes of a plugin. The style sheet is not always there. */
 const FILES = ["manifest.json", "main.js", "styles.css"] as const;
@@ -31,16 +35,16 @@ export function parsePlugin(spec: string, isFolder: (path: string) => boolean): 
   if (text.startsWith(".") || isAbsolute(text) || isFolder(text)) {
     return { kind: "folder", path: text };
   }
-  const found = /^([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)\/([A-Za-z0-9._-]+?)(?:@(.+))?$/.exec(text);
-  if (found !== null) {
-    return { kind: "release", owner: found[1] ?? "", repo: found[2] ?? "", tag: found[3] ?? null };
+  const [, name = "", tag = null] = /^(.+?)(?:@(.+))?$/.exec(text) ?? [];
+  const repository = repositoryIn(name);
+  if (repository !== null) {
+    return { kind: "release", ...repository, tag };
   }
   // A name with no slash that is no folder: the id a plugin has in the list of community plugins
-  const byId = /^([A-Za-z0-9][A-Za-z0-9_-]*)(?:@(.+))?$/.exec(text);
-  if (byId === null) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)) {
     throw new Error(`"${spec}" is not a plugin: write owner/repo, the id of a community plugin, or a folder. A release is named with @tag after it.`);
   }
-  return { kind: "community", id: byId[1] ?? "", tag: byId[2] ?? null };
+  return { kind: "community", id: name, tag };
 }
 
 /**
@@ -71,11 +75,11 @@ export async function findCommunityPlugin(id: string, fetcher: typeof fetch): Pr
   if (entry === undefined) {
     throw new Error(`"${id}" is not the id of a community plugin of Obsidian. A plugin that is not in that list is named by its repository, as owner/repo, or by a folder.`);
   }
-  const found = REPO.exec(entry.repo.trim());
-  if (found === null) {
+  const repository = repositoryIn(entry.repo.trim());
+  if (repository === null) {
     throw new Error(`The list of community plugins names "${entry.repo}" as the repository of "${id}", which is not one.`);
   }
-  return { owner: found[1] ?? "", repo: found[2] ?? "" };
+  return repository;
 }
 
 /** Where the file of a release is fetched from, without an account */

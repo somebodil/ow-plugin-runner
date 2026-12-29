@@ -6,7 +6,7 @@
 
 const RELEASES = "https://github.com/obsidianmd/obsidian-releases/releases";
 
-export type Fetch = (url: string, init?: { method?: string; redirect?: "manual" | "follow"; headers?: Record<string, string> }) => Promise<{
+export type Fetch = (url: string, init?: { method?: string; redirect?: "manual" | "follow" }) => Promise<{
   ok: boolean;
   status: number;
   headers: { get(name: string): string | null };
