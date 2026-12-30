@@ -106,8 +106,8 @@ export async function installObsidian(
     } else {
       const mount = join(work, "mount");
       await mkdir(mount);
-      await run("hdiutil", ["attach", file, "-nobrowse", "-readonly", "-noverify", "-noautoopen", "-mountpoint", mount]);
       try {
+        await run("hdiutil", ["attach", file, "-nobrowse", "-readonly", "-noverify", "-noautoopen", "-mountpoint", mount]);
         const app = (await readdir(mount)).find((name) => name.endsWith(".app"));
         if (app === undefined) {
           throw new Error(`"${asset.name}" holds no app.`);

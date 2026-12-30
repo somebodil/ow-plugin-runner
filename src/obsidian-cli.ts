@@ -98,6 +98,9 @@ export function ask(program: string, args: readonly string[], env: NodeJS.Proces
       end();
     }, within);
     signal?.addEventListener("abort", end, { once: true });
+    if (signal?.aborted === true) {
+      end();
+    }
     const done = (answer: Answer): void => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", end);

@@ -8,7 +8,7 @@ import { chooseScreen, makeScreen, readLine, start, startArgs, type Running } fr
 import { ask, callCode, errorIn, hasCode, identityOf, newSocket, readReply, sameIdentity, socketPlaces, versionIn, type Answer, type Identity } from "./obsidian-cli.ts";
 import { parsePlugin, placePlugin, removePlaced, type Placed, type PluginSource } from "./plugins.ts";
 import { OLDEST, refuseTooOld } from "./releases.ts";
-import { keepSettings, prepareProfile, restoreSettings, SETTINGS_FOLDER, type Kept } from "./vault.ts";
+import { contentOf, keepSettings, prepareProfile, putBack, restoreSettings, SETTINGS_FOLDER, type Kept } from "./vault.ts";
 
 /** How a run can end. The number is what the program ends with. */
 export const EXIT = { ok: 0, failed: 1, usage: 2, obsidian: 3, timeout: 124, stopped: 130 } as const;
@@ -163,7 +163,7 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
   /** The id of the plugin each spec named */
   const ids = new Map<string, string>();
   /** The settings files of plugins that were written over for the run, with what they held, or null for none */
-  const own: { file: string; before: string | null }[] = [];
+  const own: { file: string; before: Buffer | null }[] = [];
   let profile: string | null = null;
   let running: Running | null = null;
   let made: { display: string; stop(): void } | null = null;
@@ -233,7 +233,7 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
           throw new RunError(`"${from}" could not be read as JSON: it was to be the settings of the plugin "${id}".`, EXIT.usage);
         }
         const file = join(folder, "data.json");
-        own.push({ file, before: await readFile(file, "utf8").catch(() => null) });
+        own.push({ file, before: await contentOf(file) });
         await writeFile(file, given);
       }
     });
@@ -314,6 +314,18 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
       return answer;
     };
 
+    /** What the command line writes for a short question. One that gets no answer is asked again: an answer is lost now and then. */
+    const told = (words: string[]): Promise<string> =>
+      until(
+        SHORT * 3,
+        250,
+        async () => {
+          const answer = await talk(words, SHORT);
+          return answer.late ? null : answer.out;
+        },
+        () => new RunError(`Obsidian did not answer "${words[0] ?? ""}" within ${seconds(SHORT * 3)} seconds.`, EXIT.obsidian),
+      );
+
     // Obsidian answers once it has opened the vault and is ready
     const obsidian = await lap("open", () =>
       until(
@@ -326,18 +338,18 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
         () => new RunError(`Obsidian started, but did not answer within ${seconds(START_LIMIT)} seconds.`, EXIT.obsidian),
       ),
     );
-    const opened = (await talk(["vault", "info=path"], SHORT)).out.trim();
+    const opened = (await told(["vault", "info=path"])).trim();
     if (opened !== realVault && opened !== vault) {
       throw new RunError(`The Obsidian that answered has another vault open ("${opened}"), not the vault of the run.`, EXIT.obsidian);
     }
 
     // Trusted, as by the button in Obsidian. Obsidian loads its page anew then: a mark put on the window is gone when it has.
     await lap("trust", async () => {
-      if ((await talk(["plugins:restrict"], SHORT)).out.trim() === "off") {
+      if ((await told(["plugins:restrict"])).trim() === "off") {
         return;
       }
       const mark = randomBytes(8).toString("hex");
-      await talk(["eval", `code=window.owprTrustMark=${JSON.stringify(mark)}`], SHORT);
+      await told(["eval", `code=window.owprTrustMark=${JSON.stringify(mark)}`]);
       const said = (await talk(["plugins:restrict", "off"], SHORT)).out;
       const refused = errorIn(said);
       if (refused !== null) {
@@ -364,13 +376,16 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
           250,
           async () => {
             const answer = await talk(["plugin:enable", `id=${id}`], SHORT);
+            if (answer.late) {
+              return null;
+            }
             const error = errorIn(answer.out);
             if (error === null || /already enabled/i.test(error)) {
               return true;
             }
             why = error;
             // While its page is loaded anew, Obsidian knows none of its commands
-            return /^Command .* not found/i.test(error) || answer.late ? null : false;
+            return /^Command .* not found/i.test(error) ? null : false;
           },
           () => new RunError(`The plugin ${id} could not be turned on. ${why}`.trim(), EXIT.obsidian),
         );
@@ -424,12 +439,12 @@ export async function run(options: Options, io: Io, stop: Promise<void> = new Pr
     const notPutBack = (error: unknown): void => io.say(`The vault could not be put back as it was: ${wordsOf(error)}`);
     // The settings of a plugin of the vault are its owner's: put back also when the rest is left
     for (const { file, before } of own) {
-      await (before === null ? rm(file, { force: true }) : writeFile(file, before)).catch(notPutBack);
+      await putBack(file, before).catch(notPutBack);
     }
     if (!options.keep) {
-      await removePlaced(placed).catch(notPutBack);
+      await removePlaced(placed, notPutBack);
       if (kept !== null) {
-        await restoreSettings(kept).catch(notPutBack);
+        await restoreSettings(kept, notPutBack).catch(notPutBack);
       }
     } else if (kept !== null && !options.vaultPlugins) {
       // Also when the rest is left: the list of the vault's own plugins was emptied only for the run

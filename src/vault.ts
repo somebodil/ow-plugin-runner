@@ -34,6 +34,27 @@ async function filesIn(folder: string): Promise<string[]> {
   return names.filter((_name, at) => areFiles[at]);
 }
 
+/** What a file holds, or null when there is none. One that is there and cannot be read is an error: it is not taken for none. */
+export const contentOf = (path: string): Promise<Buffer | null> =>
+  readFile(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") {
+      return null;
+    }
+    throw error;
+  });
+
+/** Gives a file what it held before a run, or takes it away when there was none */
+export async function putBack(path: string, before: Buffer | null): Promise<void> {
+  if (before === null) {
+    // A link that led nowhere before is the user's, also when the run has written the file it leads to
+    if ((await lstat(path).catch(() => null))?.isSymbolicLink() !== true) {
+      await rm(path, { force: true });
+    }
+  } else if ((await contentOf(path))?.equals(before) !== true) {
+    await writeFile(path, before);
+  }
+}
+
 /**
  * What Obsidian keeps of a vault in its settings folder, as it was before a
  * run. Obsidian writes there when it opens a vault: which notes are open,
@@ -66,31 +87,18 @@ export async function keepSettings(vault: string): Promise<Kept> {
  * its old content, a file that was taken away comes back, a file that is new
  * is removed, and a folder that was not there is removed when nothing is
  * left in it.
+ *
+ * @param failed told of each file that could not be put back, which does not keep the others from it
  */
-export async function restoreSettings(kept: Kept): Promise<void> {
+export async function restoreSettings(kept: Kept, failed: (error: unknown) => void): Promise<void> {
   if (!(await isThere(kept.folder))) {
     if (!kept.hadFolder) {
       return;
     }
     await mkdir(kept.folder, { recursive: true });
   }
-  const found = new Set(await filesIn(kept.folder));
-  for (const name of found) {
-    const path = join(kept.folder, name);
-    const before = kept.files.get(name);
-    if (before === undefined) {
-      // A link that led nowhere before is the user's, also when the run has written the file it leads to
-      if (!(await lstat(path)).isSymbolicLink()) {
-        await rm(path, { force: true });
-      }
-    } else if (!before.equals(await readFile(path))) {
-      await writeFile(path, before);
-    }
-  }
-  for (const [name, before] of kept.files) {
-    if (!found.has(name)) {
-      await writeFile(join(kept.folder, name), before);
-    }
+  for (const name of new Set([...(await filesIn(kept.folder)), ...kept.files.keys()])) {
+    await putBack(join(kept.folder, name), kept.files.get(name) ?? null).catch(failed);
   }
   // Only what is empty goes: a folder that holds something of the user's stays
   if (!kept.hadPlugins) {

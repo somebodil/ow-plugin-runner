@@ -40,6 +40,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "pretest": "npm run build",
     "test": "node --test \"src/**/*.test.ts\"",
     "check": "npm run typecheck && npm test",
     "build": "tsc -p tsconfig.build.json",

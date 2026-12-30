@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { DEFAULTS, parseArgs } from "./args.ts";
+import { DEFAULTS, parseArgs, wordsOf } from "./args.ts";
 
 const run = (argv: string[], readJson?: (path: string) => unknown) => {
   const parsed = parseArgs(argv, readJson);
@@ -91,5 +91,15 @@ describe("--settings", () => {
       const parsed = parseArgs(["--settings", wrong]);
       assert.match(parsed.kind === "error" ? parsed.message : "", /plugin-id=file\.json/, wrong);
     }
+  });
+});
+
+describe("wordsOf", () => {
+  it("says what was thrown, with its cause", () => {
+    assert.equal(wordsOf("text"), "text");
+    assert.equal(wordsOf(new Error("no notes")), "no notes");
+    assert.equal(wordsOf(new Error("fetch failed", { cause: new Error("no such host") })), "fetch failed: no such host");
+    // Where every address of a host refuses, the cause has no words, only a code
+    assert.equal(wordsOf(new Error("fetch failed", { cause: Object.assign(new AggregateError([]), { code: "ECONNREFUSED" }) })), "fetch failed: ECONNREFUSED");
   });
 });

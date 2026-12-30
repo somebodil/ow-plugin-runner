@@ -203,18 +203,28 @@ export async function placePlugin(source: PluginSource, pluginsDir: string, base
   if (await isThere(folder)) {
     return { id, placed: false, folder };
   }
-  await mkdir(folder, { recursive: true });
-  for (const [file, content] of files) {
-    await writeFile(join(folder, file), content);
+  try {
+    await mkdir(folder, { recursive: true });
+    for (const [file, content] of files) {
+      await writeFile(join(folder, file), content);
+    }
+  } catch (error) {
+    // As on a full disk: half a plugin is not left behind
+    await rm(folder, { recursive: true, force: true });
+    throw error;
   }
   return { id, placed: true, folder };
 }
 
-/** Takes away the plugins a run has put into the vault */
-export async function removePlaced(placed: readonly Placed[]): Promise<void> {
+/**
+ * Takes away the plugins a run has put into the vault
+ *
+ * @param failed told of each that could not be taken away, which does not keep the others from it
+ */
+export async function removePlaced(placed: readonly Placed[], failed: (error: unknown) => void): Promise<void> {
   for (const plugin of placed) {
     if (plugin.placed) {
-      await rm(plugin.folder, { recursive: true, force: true });
+      await rm(plugin.folder, { recursive: true, force: true }).catch(failed);
     }
   }
 }

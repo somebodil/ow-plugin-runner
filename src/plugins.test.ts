@@ -88,7 +88,7 @@ describe("placePlugin", () => {
       assert.equal(placed.id, "my-plugin");
       assert.equal(placed.placed, true);
       assert.deepEqual((await readdir(join(work, "plugins", "my-plugin"))).sort(), ["main.js", "manifest.json"]);
-      await removePlaced([placed]);
+      await removePlaced([placed], assert.ifError);
       assert.deepEqual(await readdir(join(work, "plugins")), []);
     } finally {
       await rm(work, { recursive: true, force: true });
@@ -172,6 +172,24 @@ describe("placePlugin", () => {
     }
   });
 
+  it("leaves no half of a plugin that could not be put in whole", { skip: process.getuid?.() === 0 }, async () => {
+    const work = await mkdtemp(join(tmpdir(), "owpr-test-"));
+    const [folder, plugins] = [join(work, "plugin"), join(work, "plugins")];
+    await mkdir(folder);
+    await mkdir(plugins);
+    await writeFile(join(folder, "manifest.json"), '{"id":"mine"}');
+    await writeFile(join(folder, "main.js"), "x");
+    // In place of a full disk: folders that are made now can not be written into
+    const usual = process.umask(0o333);
+    try {
+      await assert.rejects(placePlugin({ kind: "folder", path: folder }, plugins, work, fetch, null), /EACCES/);
+      assert.deepEqual(await readdir(plugins), []);
+    } finally {
+      process.umask(usual);
+      await rm(work, { recursive: true, force: true });
+    }
+  });
+
   it("uses the plugin the vault has already, and does not take that one away", async () => {
     const work = await mkdtemp(join(tmpdir(), "owpr-test-"));
     try {
@@ -180,7 +198,7 @@ describe("placePlugin", () => {
       const files = { "manifest.json": JSON.stringify({ id: "from-web" }), "main.js": "new" };
       const placed = await placePlugin({ kind: "release", owner: "o", repo: "r", tag: null }, join(work, "plugins"), work, answering(files), null);
       assert.equal(placed.placed, false);
-      await removePlaced([placed]);
+      await removePlaced([placed], assert.ifError);
       assert.equal(await readFile(join(work, "plugins", "from-web", "main.js"), "utf8"), "the user's");
     } finally {
       await rm(work, { recursive: true, force: true });

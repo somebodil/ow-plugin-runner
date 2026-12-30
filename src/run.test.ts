@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { DEFAULTS, type Options } from "./args.ts";
+import { MARK } from "./obsidian-cli.ts";
 import { EXIT, run, RunError, type Io } from "./run.ts";
 
 const temp = (): Promise<string> => mkdtemp(join(tmpdir(), "owpr-test-"));
@@ -120,12 +121,31 @@ describe("run, up to the start of Obsidian", () => {
     try {
       await mkdir(settings);
       await writeFile(join(settings, "app.json"), "mine");
+      await writeFile(join(settings, "hotkeys.json"), "mine");
       // In place of Obsidian: changes the settings, and locks the file
-      await writeFile(join(work, "obsidian"), `#!/bin/sh\necho theirs > "${settings}/app.json"\nchmod 400 "${settings}/app.json"\n`);
+      await writeFile(join(work, "obsidian"), `#!/bin/sh\necho theirs > "${settings}/app.json"\necho theirs > "${settings}/hotkeys.json"\nchmod 400 "${settings}/app.json"\n`);
       const said: string[] = [];
       await assert.rejects(run(options, { ...io(answering({}, [])), say: (text) => said.push(text) }), exitIs(EXIT.obsidian));
       assert.match(said.join("\n"), /The vault could not be put back as it was: .*app\.json/);
-      assert.deepEqual(await readdir(join(settings, "plugins")), [], "the plugin of the run is gone");
+      assert.equal(await readFile(join(settings, "hotkeys.json"), "utf8"), "mine");
+      assert.deepEqual((await readdir(settings)).sort(), ["app.json", "hotkeys.json"], "the plugin of the run is gone");
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the settings of a plugin of the vault that it cannot read", { skip: process.getuid?.() === 0 }, async () => {
+    const { work, vault, plugin, options, started } = await prepare("probe");
+    try {
+      const own = join(vault, ".obsidian", "plugins", "probe");
+      await cp(plugin, own, { recursive: true });
+      await writeFile(join(own, "data.json"), "mine");
+      await chmod(join(own, "data.json"), 0o000);
+      await writeFile(join(work, "given.json"), "{}");
+      await assert.rejects(run({ ...options, settings: { probe: join(work, "given.json") } }, io(answering({}, []))), /EACCES/);
+      assert.equal(started(), false);
+      await chmod(join(own, "data.json"), 0o600);
+      assert.equal(await readFile(join(own, "data.json"), "utf8"), "mine");
     } finally {
       await rm(work, { recursive: true, force: true });
     }
@@ -136,6 +156,32 @@ describe("run, up to the start of Obsidian", () => {
     try {
       await assert.rejects(run(options, io(answering({}, []))), (error: unknown) => exitIs(EXIT.obsidian)(error) && /Obsidian did not start/.test(String(error)));
       assert.equal(started(), true);
+      assert.deepEqual(await readdir(vault), ["Note.md"]);
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  });
+
+  it("asks again when an answer of the command line is lost", { timeout: 60_000 }, async () => {
+    const { work, vault, options } = await prepare("probe");
+    try {
+      // In place of Obsidian: a program that listens where Obsidian does, and a command line that leaves a question without an answer the first time
+      const program = `#!${process.execPath}\nrequire("node:net").createServer().listen(process.env.HOME + "/.obsidian-cli.sock");\n`;
+      await writeFile(join(work, "obsidian"), program);
+      const lose = (name: string): string => `if [ ! -e "${work}/lost-${name}" ]; then : > "${work}/lost-${name}"; exec sleep 30; fi`;
+      const cli = `#!/bin/sh
+case "$1" in
+  version) echo "1.16.2 (installer 1.16.2)" ;;
+  vault) ${lose("vault")}; echo "${await realpath(vault)}" ;;
+  plugins:restrict) echo off ;;
+  plugin:enable) ${lose("enable")}; echo "Enabled: probe" ;;
+  eval) echo '=> ${MARK}{"ok":true,"result":true}' ;;
+esac
+`;
+      await writeFile(join(work, "obsidian-cli"), cli);
+      const result = await run(options, { ...io(answering({}, [])), env: { ...process.env, HOME: work, XDG_RUNTIME_DIR: "" } });
+      assert.deepEqual([result.ok, result.obsidian, result.calls[0]?.result], [true, "1.16.2", true]);
+      assert.deepEqual([existsSync(join(work, "lost-vault")), existsSync(join(work, "lost-enable"))], [true, true]);
       assert.deepEqual(await readdir(vault), ["Note.md"]);
     } finally {
       await rm(work, { recursive: true, force: true });

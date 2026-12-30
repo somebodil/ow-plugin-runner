@@ -7,6 +7,23 @@ import { EXIT, run, RunError, type Io } from "./run.ts";
 /** The version of the package, read from its package.json: one folder up, from `src` as from `dist` */
 const VERSION = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
 
+/** How a program is asked to end: by Ctrl+C, by the system, and by its terminal when that is closed */
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+/**
+ * Does the work, and says when it is to be given up. The signals are heard
+ * until the work is over, and not once: a second Ctrl+C would otherwise end
+ * the program while the vault is being put back.
+ */
+async function givenUpBySignal<T>(giveUp: () => void, work: () => Promise<T>): Promise<T> {
+  SIGNALS.forEach((name) => process.on(name, giveUp));
+  try {
+    return await work();
+  } finally {
+    SIGNALS.forEach((name) => process.off(name, giveUp));
+  }
+}
+
 /** The program: reads the command line, does the run, and answers with the number to end with */
 export async function main(argv: readonly string[]): Promise<number> {
   const parsed = parseArgs(argv, (path) => JSON.parse(readFileSync(path, "utf8")) as unknown);
@@ -52,12 +69,8 @@ export async function main(argv: readonly string[]): Promise<number> {
   const stop = new Promise<void>((resolve) => {
     giveUp = resolve;
   });
-  const onSignal = (): void => giveUp();
-  // Heard until the run is over, and not once: a second Ctrl+C would otherwise end the program while the vault is being put back
-  process.on("SIGINT", onSignal);
-  process.on("SIGTERM", onSignal);
   try {
-    const result = await run(options, io, stop);
+    const result = await givenUpBySignal(giveUp, () => run(options, io, stop));
     if (options.json) {
       process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     } else {
@@ -76,9 +89,6 @@ export async function main(argv: readonly string[]): Promise<number> {
   } catch (error) {
     say(wordsOf(error));
     return error instanceof RunError ? error.exit : EXIT.failed;
-  } finally {
-    process.off("SIGINT", onSignal);
-    process.off("SIGTERM", onSignal);
   }
 }
 
@@ -90,34 +100,26 @@ export async function main(argv: readonly string[]): Promise<number> {
  */
 async function install(wanted: string, cacheDir: string, say: (text: string) => void): Promise<number> {
   const fetching = new AbortController();
-  const onSignal = (): void => fetching.abort();
-  process.on("SIGINT", onSignal);
-  process.on("SIGTERM", onSignal);
   const fetcher: typeof fetch = (from, init) => fetch(from, { ...init, signal: fetching.signal });
-  const tell = (error: unknown, exit: number): number => {
+  // What it ends with when it does not get further
+  let exit: number = EXIT.usage;
+  try {
+    const installed = await givenUpBySignal(
+      () => fetching.abort(),
+      async () => {
+        const version = refuseTooOld(await resolveVersion(wanted, fetcher));
+        exit = EXIT.obsidian;
+        return installObsidian(version, cacheDir, fetcher, say);
+      },
+    );
+    process.stdout.write(installed.program + "\n");
+    return EXIT.ok;
+  } catch (error) {
     if (fetching.signal.aborted) {
       say("The install was stopped.");
       return EXIT.stopped;
     }
     say(wordsOf(error));
     return exit;
-  };
-  try {
-    let version: string;
-    try {
-      version = refuseTooOld(await resolveVersion(wanted, fetcher));
-    } catch (error) {
-      return tell(error, EXIT.usage);
-    }
-    try {
-      const installed = await installObsidian(version, cacheDir, fetcher, say);
-      process.stdout.write(installed.program + "\n");
-      return EXIT.ok;
-    } catch (error) {
-      return tell(error, EXIT.obsidian);
-    }
-  } finally {
-    process.off("SIGINT", onSignal);
-    process.off("SIGTERM", onSignal);
   }
 }

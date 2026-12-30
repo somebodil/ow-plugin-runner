@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
+import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -93,9 +93,11 @@ describe("newSocket", () => {
   it("finds a socket that was not there before, or is another one, and not one that stayed", async () => {
     const work = await mkdtemp(join(tmpdir(), "owpr-test-"));
     const place = join(work, "s.sock");
-    const listen = (): Promise<ReturnType<typeof createServer>> =>
+    const servers: Server[] = [];
+    const listen = (): Promise<Server> =>
       new Promise((resolve) => {
         const server = createServer();
+        servers.push(server);
         server.listen(place, () => resolve(server));
       });
     try {
@@ -111,10 +113,13 @@ describe("newSocket", () => {
       assert.equal(await newSocket([place], [was]), null);
       await new Promise((resolve) => first.close(resolve));
       await rm(place, { force: true });
-      const second = await listen();
+      // A disk may give the new one the same number, and tells times apart only from some milliseconds on
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await listen();
       assert.equal((await newSocket([place], [was]))?.tookOver, true);
-      await new Promise((resolve) => second.close(resolve));
     } finally {
+      // One that listens would keep the tests from ending
+      servers.forEach((server) => server.close());
       await rm(work, { recursive: true, force: true });
     }
   });
@@ -134,6 +139,8 @@ describe("ask", () => {
     const asked = ask("/bin/sh", ["-c", "sleep 5; true"], {}, 5000, ending.signal);
     ending.abort();
     assert.deepEqual(await asked, { out: "", late: false });
+    // Told to before it was asked
+    assert.deepEqual(await ask("/bin/sh", ["-c", "sleep 5; true"], {}, 5000, ending.signal), { out: "", late: false });
     assert.ok(Date.now() - from < 2000, "not held up by what the shell started");
   });
 

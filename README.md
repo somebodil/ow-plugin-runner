@@ -77,7 +77,7 @@ owpr --vault notes --trust \
 | 2 | What was asked cannot work, as an option that is not one |
 | 3 | Obsidian could not be started, or did not open the vault |
 | 124 | A function took too long |
-| 130 | The run was stopped, as with Ctrl+C. The vault is still put back. |
+| 130 | The run was stopped: with Ctrl+C, by `kill`, or because its terminal was closed. The vault is still put back. |
 
 What a function gives back is printed, and with `--json` the whole result is printed as JSON.
 
@@ -148,6 +148,8 @@ A run is not meant to change a vault.
 - **The plugins the run brought are taken out.** `--keep` leaves them.
 - **What the functions write stays.** That is what they were run for.
 - **The plugins the vault has turned on are on during a run,** as they are when you open the vault: a note may need them to be drawn right. `--no-vault-plugins` leaves them off.
+
+A run can put nothing back when it is ended without being asked, as by `kill -9` or when the power goes: what it brought into the vault, the settings given with `--settings` among it, stays there, and its Obsidian goes on until you end it.
 
 Do not run it on a vault that is open in your own Obsidian at the same time: two Obsidians writing the settings of one vault get in each other's way.
 
@@ -294,7 +296,7 @@ Where one of these breaks, the run ends with a number that is not 0 and says why
 
 ## What was tried
 
-- **On macOS** with Obsidian 1.16.2 and 1.12.7: a function that gives back a result, one that fails, one that never ends, one that gives back nothing or something that cannot be written as JSON, a run that is stopped, a vault with settings and plugins of its own, settings for a plugin, a function name that is not there, and a site built through vault-to-site.
+- **On macOS** with Obsidian 1.16.2 and 1.12.7: a function that gives back a result, one that fails, one that never ends, one that gives back nothing or something that cannot be written as JSON, a run that is stopped, also by closing its terminal, a vault with settings and plugins of its own, settings for a plugin, a function name that is not there, and a site built through vault-to-site.
 - **On Linux on x64,** on the build servers of GitHub, with Obsidian 1.16.2, 1.13.7 and 1.12.7: the same, with a screen made for the run and with none, once without `XDG_RUNTIME_DIR`, and through the action.
 - **On Linux on arm64,** on a tablet, with Obsidian 1.15.1 and 1.12.7: the same, with no screen, and once without `XDG_RUNTIME_DIR`. In a container, with Obsidian 1.16.2 and 1.12.7: the tests of `npm run e2e`.
 - **Not tried:** Windows, which it does not run on.
@@ -316,7 +318,7 @@ npm run check   # types and the tests that need no Obsidian
 npm run e2e     # the tests in a real Obsidian: OBSIDIAN_VERSION=1.14.5 or OBSIDIAN_APP=/Applications/Obsidian.app
 ```
 
-The program is TypeScript that Node.js runs as it is, so there is nothing to build while working on it. The JavaScript that the package holds is built when it is packed or installed.
+The program is TypeScript, and the tests run it as it is. The JavaScript that the package holds is built into `dist` by `npm install`, `npm test` and `npm pack`. `bin/owpr.js` runs that where it is there, so run `npm run build` after a change before you try the command itself.
 
 ## License
 

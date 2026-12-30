@@ -42,8 +42,14 @@ export interface Options {
   show: boolean;
 }
 
-/** The words of what was thrown */
-export const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+/** The words of what was thrown, with those of its cause: a fetch that fails says only there what went wrong */
+export function wordsOf(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return String(error);
+  }
+  const cause = error.cause instanceof Error ? error.cause.message || ((error.cause as NodeJS.ErrnoException).code ?? "") : "";
+  return cause === "" ? error.message : `${error.message}: ${cause}`;
+}
 
 type Parsed =
   | { kind: "run"; options: Options }
